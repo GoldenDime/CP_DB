@@ -69,6 +69,10 @@ docker compose -p mai-loyalty-check run --rm --no-deps --entrypoint cat migrate 
 
 Откройте [Swagger UI](http://127.0.0.1:8081/swagger/). Чтобы проверить защищённые методы, раскройте `POST /auth/login`, нажмите **Try it out**, введите логин и пароль нужной роли и нажмите **Execute**. Скопируйте значение поля `token` из ответа. Вверху страницы нажмите **Authorize** и вставьте токен. Для первой проверки выполните `GET /me`. Покупки, возвраты и другие изменения через Swagger записываются в ту же БД, что и действия в приложении.
 
+### Показать отчёты и конкурентный доступ
+
+Под администратором в Swagger выполните `GET /admin/reports/semester` с датами семестра, `GET /admin/reports/group-ranking` и `GET /admin/reports/attendance-monthly` (материализованное представление, пересчёт — `POST /admin/reports/attendance-monthly/refresh`). Журнал аудита с типом операции — `GET /admin/audit?action=UPDATE`. Откат транзакции, потерянное обновление, блокировку строки и конфликт `40001` показывают сценарии [db/demo](db/demo/README.md): скриптом или вручную в двух окнах psql.
+
 ### Остановить стенд или посмотреть логи
 
 ```sh
@@ -91,7 +95,6 @@ docker compose -p mai-loyalty-check stop
 - [frontend](frontend/) — браузерный клиент и его сборка.
 - [tests](tests/) — проверки интеграции и сквозные сценарии.
 - [Требования МВП 0](docs/requirements.md), [индивидуальная пояснительная записка по БД](<docs/персональные пз/Индивидуальная пояснительная записка БД.md>), [нормализация](db/normalization.md) и [оптимизация индексов](docs/db-optimization.md) — документы курса «Базы данных».
-- [План разработки](docs/backend-implementation-plan.md) и [программа приёмки](docs/backend-acceptance.md) — границы МВП, инварианты и критерии испытаний.
 
 [Протокол испытаний](docs/backend-test-results.md) содержит результаты проверок API, БД и повторной установки. [Нагрузочный профиль и семестровые показатели](docs/backend-load-results.md) содержат фактические замеры, планы SQL и команды воспроизведения.
 

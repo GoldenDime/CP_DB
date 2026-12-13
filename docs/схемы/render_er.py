@@ -87,7 +87,7 @@ def schema(connection):
     unique_keys = {}
     for table, name, data_type, user_type, nullable, default, identity, length in connection.execute("""
         SELECT table_name,column_name,data_type,udt_name,is_nullable,column_default,is_identity,character_maximum_length
-          FROM information_schema.columns WHERE table_schema='mai' AND table_name <> 'goose_db_version'
+          FROM information_schema.columns WHERE table_schema='mai' AND table_name NOT IN ('goose_db_version', 'installation')
            AND table_name IN (SELECT tablename FROM pg_tables WHERE schemaname='mai')
          ORDER BY table_name,ordinal_position
     """):
@@ -112,7 +112,7 @@ def schema(connection):
                       JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=k.attnum ORDER BY k.n)
           FROM pg_constraint c JOIN pg_class rel ON rel.oid=c.conrelid
           JOIN pg_namespace ns ON ns.oid=rel.relnamespace LEFT JOIN pg_class target ON target.oid=c.confrelid
-         WHERE ns.nspname='mai' AND rel.relname <> 'goose_db_version' AND c.contype IN ('p','f','u') ORDER BY rel.relname,c.conname
+         WHERE ns.nspname='mai' AND rel.relname NOT IN ('goose_db_version', 'installation') AND c.contype IN ('p','f','u') ORDER BY rel.relname,c.conname
     """):
         if kind in ('p', 'u'):
             unique_keys.setdefault(table, []).append(set(columns))
