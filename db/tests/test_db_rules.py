@@ -76,11 +76,13 @@ def test_only_technical_and_read_only_report_functions_are_installed():
             JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='mai' ORDER BY p.proname""").fetchall()
     names = [name for name, _, _ in functions]
     assert names == ['attendance_rate', 'audit_row', 'deny_modification', 'ledger_apply',
-                     'protect_history', 'semester_report']
+                     'protect_history', 'refresh_attendance_by_group_month', 'semester_report']
     # Report functions only read data and run with the caller's rights.
     for name, volatility, security_definer in functions:
         if name in ('attendance_rate', 'semester_report'):
             assert (volatility, security_definer) == ('s', False), name
+    # Пересчёт материализованного представления работает с правами владельца.
+    assert ('refresh_attendance_by_group_month', 'v', True) in functions
 
 
 def test_attendance_rate_uses_api_formula_and_inclusive_period(world):
@@ -366,7 +368,8 @@ def test_order_creation_time_and_revision_projection(world):
 
 def test_report_role_only_reads_approved_views():
     with connect('mai_report') as connection:
-        assert scalar(connection, 'SELECT count(*) FROM m_points_flow') >= 1
+        assert scalar(connection, 'SELECT count(*) FROM m_point_movements') >= 1
+        assert scalar(connection, 'SELECT count(*) FROM mv_attendance_by_group_month') >= 1
         with rejected(connection, '42501'):
             connection.execute('SELECT * FROM users')
         with rejected(connection, '42501'):
@@ -438,3 +441,59 @@ def test_parameter_change_records_existing_administrator(world):
             connection.execute("UPDATE parameters SET updated_by = NULL WHERE code = 'return_days'")
         with rejected(connection, '23503', 'parameters_updated_by_fkey'):
             connection.execute("UPDATE parameters SET updated_by = -1 WHERE code = 'return_days'")
+
+
+def test_audit_records_operation_type(world):
+    # Тип операции пишет триггер из TG_OP, приложение его не передаёт.
+    with connect() as connection:
+        connection.execute('UPDATE products SET stock=stock+1 WHERE id=%s', (world['product'],))
+        rows = connection.execute("""SELECT action FROM audit_log
+            WHERE table_name='products' AND record_id=%s ORDER BY id""", (str(world['product']),)).fetchall()
+        assert [row[0] for row in rows] == ['INSERT', 'UPDATE']
+    with connect('mai_migrator') as owner:
+        with owner.transaction():
+            owner.execute('SET LOCAL ROLE mai_owner')
+            owner.execute('DELETE FROM user_roles WHERE user_id=%s', (world['student'],))
+            owner.execute("""INSERT INTO user_roles(user_id,role_id) SELECT %s,id FROM roles WHERE code='shop'""", (world['student'],))
+            owner.execute("""DELETE FROM user_roles WHERE user_id=%s""", (world['student'],))
+        assert scalar(owner, """SELECT action FROM audit_log WHERE table_name='user_roles'
+            AND record_id LIKE %s ORDER BY id DESC LIMIT 1""", f"{world['student']}:%") == 'DELETE'
+
+
+def test_audit_action_must_match_stored_values():
+    # Запись, где тип операции противоречит old/new, отклоняется CHECK.
+    with connect('mai_migrator') as owner:
+        with rejected(owner, '23514', 'audit_log_action_values_check'):
+            owner.execute('SET LOCAL ROLE mai_owner')
+            owner.execute("""INSERT INTO audit_log(table_name,record_id,action,old_value,new_value)
+                VALUES ('products','0','DELETE',NULL,'{}')""")
+
+
+def test_attendance_matview_refreshes_by_function(world):
+    # Сводка не видит новых отметок до пересчёта, после вызова функции видит.
+    query = 'SELECT marks FROM mv_attendance_by_group_month WHERE group_id=%s'
+    with connect() as connection:
+        assert connection.execute(query, (world['group'],)).fetchone() is None
+        refreshed = scalar(connection, 'SELECT refresh_attendance_by_group_month()')
+        assert scalar(connection, query, world['group']) == 1
+        assert scalar(connection, 'SELECT max(refreshed_at) FROM mv_attendance_by_group_month') == refreshed
+        with rejected(connection, '42501'):
+            connection.execute('REFRESH MATERIALIZED VIEW mv_attendance_by_group_month')
+    with connect('mai_report') as connection:
+        with rejected(connection, '42501'):
+            connection.execute('SELECT refresh_attendance_by_group_month()')
+
+
+def test_bp12_concurrency_demo_shows_anomaly_and_its_prevention():
+    # Сценарии из db/demo/concurrency.py на тестовой базе: аномалия воспроизводится,
+    # блокировка строки и повтор после 40001 её предотвращают.
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'demo'))
+    import concurrency
+    dsn = (f"host={os.getenv('DB_HOST', '127.0.0.1')} port={os.getenv('DB_PORT', '5432')} "
+           f"dbname={os.getenv('DB_NAME', 'mai_points')} user=mai_app")
+    assert concurrency.rollback(dsn) == {'mug_stock': 1, 'audit_added': 0}
+    assert concurrency.lost_update(dsn) == {'sold': 2, 'stock': 0}
+    assert concurrency.for_update(dsn) == {'sold': 1, 'stock': 0}
+    assert concurrency.serializable(dsn) == {'stock': 0, 'conflict': '40001', 'attempts': 2}

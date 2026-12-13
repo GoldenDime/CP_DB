@@ -641,3 +641,7 @@ SELECT set_config('app.user_id', '', true);
 DROP FUNCTION pg_temp.demo_order(integer, bigint, integer, timestamptz);
 DROP FUNCTION pg_temp.demo_post(operation_type, bigint, bigint, timestamptz, bigint, bigint, bigint, bigint);
 DROP FUNCTION pg_temp.demo_roll(text);
+
+-- Пересчёт материализованной сводки посещаемости (миграция 0009):
+-- после загрузки истории она должна видеть новые отметки.
+SELECT refresh_attendance_by_group_month();
