@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>План подготовки к защите курсовой «Баллы МАИ»</title>
+<style>
+  :root { --ink:#1b2430; --muted:#5b6675; --line:#d9dee5; --accent:#2f5d8a; --soft:#f3f6f9; --warn:#a15c00; --ok:#2e7d4f; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.55 "Segoe UI", Arial, sans-serif; color: var(--ink); margin: 0; background: #fff; }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 28px 64px; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  h2 { font-size: 20px; margin: 36px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 16px; margin: 22px 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 6px; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 7px 9px; vertical-align: top; text-align: left; }
+  th { background: var(--soft); font-weight: 600; }
+  td.t { white-space: nowrap; font-weight: 600; }
+  code { font: 13px Consolas, "Courier New", monospace; background: var(--soft); padding: 1px 4px; border-radius: 3px; }
+  .note { border-left: 4px solid var(--accent); background: var(--soft); padding: 10px 14px; margin: 14px 0; }
+  .warn { border-left-color: var(--warn); }
+  ul { margin: 6px 0 10px; padding-left: 22px; }
+  li { margin: 3px 0; }
+  label { display: block; margin: 4px 0; cursor: pointer; }
+  input[type=checkbox] { margin-right: 8px; transform: translateY(1px); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .card { border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; }
+  .card b { display: block; margin-bottom: 4px; }
+  .crit { color: var(--warn); font-weight: 600; }
+  @media print { main { padding: 0; } h2 { break-after: avoid; } table, .note, .card { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>План подготовки к защите</h1>
+<p class="lead">Курсовая «Баллы МАИ» по дисциплине «Базы данных». Отсчёт идёт от дня защиты (Д): Д−7 означает за неделю до неё. Сценарий самой защиты описан в файле «План защиты». Галочки в этом файле можно отмечать прямо в браузере, но после перезагрузки страницы они не сохраняются.</p>
+
+<div class="note warn">
+  <b>Критично сделать в первую очередь</b>
+  <ul>
+    <li class="crit">У каждого участника должна быть своя индивидуальная пояснительная записка (ТЗ, раздел 9, пункт 4). Сейчас в репозитории одна записка, и в ней стоят заполнители ФИО и группы.</li>
+    <li class="crit">Поднять полный стенд <code>docker compose up --build</code> на своём компьютере. После миграции 0009 полный стенд не собирался: проверены только тесты БД, Go-тесты и goose до версии 9.</li>
+    <li class="crit">Влить ветку <code>feature/db-course-tz-gaps</code> в <code>main</code> через PR с зелёными тестами, чтобы преподаватель видел актуальный <code>main</code>.</li>
+  </ul>
+</div>
+
+<h2>1. График</h2>
+<table>
+  <tr><th>Когда</th><th>Что сделать</th><th>Кто</th><th>Результат</th></tr>
+  <tr><td class="t">Д−7</td>
+    <td>Открыть PR и влить ветку в <code>main</code>. Поднять стенд у каждого участника с нуля по README. Записать все проблемы установки.</td>
+    <td>Бэкенд, все</td><td>У каждого стенд открывается на <code>:8081</code>, Swagger работает.</td></tr>
+  <tr><td class="t">Д−7</td>
+    <td>Распределить блоки защиты по ролям (план защиты, раздел 1). Каждый получает «чужой» блок для изучения (раздел 3 этого плана).</td>
+    <td>Продукт</td><td>Таблица «кто рассказывает / кто страхует».</td></tr>
+  <tr><td class="t">Д−6…Д−4</td>
+    <td>Индивидуальные записки: свой вклад, ФИО и группа, оформление по ГОСТ 7.32-2017, не больше 20 страниц основного текста. Сборка DOCX: <code>python3 docs/tools/build_note_docx.py</code>.</td>
+    <td>Каждый</td><td>4 записки MD + DOCX в <code>docs/персональные пз/</code>.</td></tr>
+  <tr><td class="t">Д−6…Д−4</td>
+    <td>Изучение проекта целиком по карте знаний (раздел 3). Каждый сам прогоняет <code>db/tests/run.py</code>, демо конкурентности и отчёты в psql.</td>
+    <td>Каждый</td><td>Каждый может без подсказок объяснить любую таблицу ER и любой раздел ТЗ.</td></tr>
+  <tr><td class="t">Д−3</td>
+    <td>Первая репетиция с таймером на свежеустановленном стенде. Один участник играет преподавателя и задаёт вопросы из раздела 4.</td>
+    <td>Все</td><td>Хронометраж по блокам, список мест, где сбились.</td></tr>
+  <tr><td class="t">Д−2</td>
+    <td>Исправить найденное на репетиции. Записать запасные материалы: скриншоты трёх сценариев, вывод <code>run.py</code>, вывод <code>concurrency.py</code>, планы EXPLAIN.</td>
+    <td>Тестировщик, фронтенд</td><td>Папка «план Б» на флешке и в облаке.</td></tr>
+  <tr><td class="t">Д−1</td>
+    <td>Вторая репетиция в полном составе, не дольше 20 минут. Генеральная проверка ноутбука для защиты: Docker, образы скачаны, зарядка, переходник для проектора. Отработать изменения от преподавателя: каждый вживую делает одну миграцию 0010 и одну правку отчёта.</td>
+    <td>Все</td><td>Укладываемся в регламент, на вопросы отвечаем без подсказок.</td></tr>
+  <tr><td class="t">Д</td>
+    <td>Утром переустановить стенд с датасетом demo: история и пары преподавателя привязаны к дате установки. За 15 минут до начала пройти чек-лист из плана защиты, раздел 2.</td>
+    <td>Тестировщик</td><td>Стенд свежий, вкладки и окна psql открыты.</td></tr>
+</table>
+
+<h2>2. Технический чек-лист</h2>
+<h3>Репозиторий</h3>
+<label><input type="checkbox">Ветка <code>feature/db-course-tz-gaps</code> влита в <code>main</code>, PR с зелёными тестами.</label>
+<label><input type="checkbox"><code>python3 db/tests/run.py</code> проходит у каждого: 56 тестов, сверка отчётов.</label>
+<label><input type="checkbox"><code>tests/run-shop.sh</code> и <code>tests/run-academic.sh</code> проходят. На Windows их запускаем из Git Bash или WSL.</label>
+<label><input type="checkbox"><code>python3 backend/api/build.py --check</code>: OpenAPI совпадает с описаниями модулей.</label>
+<label><input type="checkbox">В README актуальны команды запуска и раздел «Показать отчёты и конкурентный доступ».</label>
+<label><input type="checkbox">В репозитории нет секретов и реальных персональных данных, только вымышленные демо-данные.</label>
+
+<h3>Стенд</h3>
+<label><input type="checkbox">Полный стенд собирается и стартует с датасетом demo: <code>migrate</code> завершается с кодом 0, <code>/readyz</code> возвращает <code>ready</code>.</label>
+<label><input type="checkbox">В <code>goose_db_version</code> максимальная версия 9, сервер не жалуется на версию схемы.</label>
+<label><input type="checkbox"><code>mv_attendance_by_group_month</code> не пустое после загрузки демо, <code>refreshed_at</code> равен времени установки.</label>
+<label><input type="checkbox">Worker раз в час обновляет <code>refreshed_at</code> (проверить в логах <code>worker</code> или запросом).</label>
+<label><input type="checkbox">Swagger: <code>/admin/reports/semester</code>, <code>/group-ranking</code>, <code>/attendance-monthly</code>, <code>POST …/refresh</code>, <code>/admin/audit?action=UPDATE</code> отвечают под администратором.</label>
+<label><input type="checkbox">Три сценария в клиенте: отметка → начисление, покупка → код, выдача → возврат.</label>
+<label><input type="checkbox">Ручной сценарий из <code>db/demo/README.md</code> проходит в двух окнах psql к БД стенда.</label>
+<label><input type="checkbox">Образы Docker скачаны заранее, стенд поднимается без интернета (<code>docker compose up</code> без <code>--build</code>).</label>
+
+<h3>Документы</h3>
+<label><input type="checkbox">4 индивидуальные записки: ФИО, группа, личный вклад, не больше 20 страниц, ГОСТ 7.32-2017 (поля, шрифт, нумерация, оглавление, список источников).</label>
+<label><input type="checkbox">В каждой записке есть описание индивидуального вклада (ТЗ 9.7), и вклады участников не противоречат друг другу.</label>
+<label><input type="checkbox">ER-диаграмма и краткое описание предметной области распечатаны или открыты.</label>
+<label><input type="checkbox">Цифры в записках совпадают с репозиторием: 22 таблицы, 56 тестов БД, 105 000 строк, ускорение в 37–165 раз, около 5 % на запись.</label>
+
+<h2>3. Карта знаний: что должен понимать каждый</h2>
+<p>ТЗ требует, чтобы каждый участник понимал архитектуру, модель данных и взаимодействие приложения с PostgreSQL независимо от своей зоны. Ниже — минимальный набор, по которому каждый проверяет себя. Если объяснить пункт за минуту без шпаргалки не получается, значит, его нужно доучить.</p>
+<div class="grid">
+  <div class="card"><b>Модель данных</b>
+    <ul>
+      <li>Зачем каждая из 22 таблиц, где связи 1:1, 1:M, M:N</li>
+      <li>ФЗ, 3НФ и две денормализации (<code>db/normalization.md</code>)</li>
+      <li>Почему RESTRICT, где CASCADE, почему нет ON UPDATE</li>
+      <li>Составной FK attendances → lesson_groups</li>
+    </ul></div>
+  <div class="card"><b>Логика в БД</b>
+    <ul>
+      <li><code>audit_row</code>: что пишется, почему без ФИО, откуда <code>action</code></li>
+      <li><code>ledger_apply</code> и сверка балансов</li>
+      <li><code>deny_modification</code>, <code>protect_history</code>, <code>creation_xid</code></li>
+      <li>Что делает Go, что делает БД, почему без дублирования</li>
+    </ul></div>
+  <div class="card"><b>Транзакции</b>
+    <ul>
+      <li>Шаги покупки и порядок блокировок</li>
+      <li>Потерянное обновление и FOR UPDATE, 40001 и повтор</li>
+      <li>Оптимистичные проверки: <code>expected_price</code>, <code>expected_stock</code>, <code>attendance_version</code>, ответ 409</li>
+      <li>Идемпотентность операций</li>
+    </ul></div>
+  <div class="card"><b>SQL и аналитика</b>
+    <ul>
+      <li>Отчёты 01–04: какая оконная функция зачем</li>
+      <li><code>semester_report</code>: 5 CTE по шагам</li>
+      <li>Матпредставление: CONCURRENTLY, уникальный индекс, SECURITY DEFINER</li>
+      <li>Умение на ходу поменять HAVING, порог или группировку</li>
+    </ul></div>
+  <div class="card"><b>Оптимизация</b>
+    <ul>
+      <li>Чтение EXPLAIN (ANALYZE, BUFFERS): Seq Scan, Index Scan, Bitmap, Nested Loop, Hash Join</li>
+      <li>Почему индекс по дате не помог для недели</li>
+      <li>Цена индексов на запись</li>
+    </ul></div>
+  <div class="card"><b>Приложение и стенд</b>
+    <ul>
+      <li>Роли БД: <code>mai_app</code>, <code>mai_report</code>, <code>mai_migrator</code>, <code>mai_admin</code></li>
+      <li>Как Go превращает ошибки СУБД в HTTP-ответы</li>
+      <li>Состав <code>compose.yaml</code> и порядок старта</li>
+      <li>Как добавить миграцию 0010 и поднять <code>schemaVersion</code></li>
+    </ul></div>
+</div>
+
+<h3>Перекрёстное изучение</h3>
+<table>
+  <tr><th>Участник</th><th>Своя зона</th><th>Обязательно разобрать</th></tr>
+  <tr><td>Продукт (Patrick)</td><td>Модель, отчёты, оптимизация</td><td>Транзакция покупки в Go, триггеры <code>0002</code>, демо конкурентности</td></tr>
+  <tr><td>Бэкенд</td><td>Миграции, триггеры, транзакции</td><td>Отчёты 01–04, <code>semester_report</code>, <code>docs/db-optimization.md</code></td></tr>
+  <tr><td>Фронтенд</td><td>Клиент и сценарии</td><td>ER и нормализация, какие таблицы меняет каждый экран, транзакции</td></tr>
+  <tr><td>Тестировщик</td><td>Тесты, конкурентность, стенд</td><td>Нормализация, матпредставление, планы EXPLAIN</td></tr>
+</table>
+
+<h2>4. Тренировка вопросов</h2>
+<p>На репетициях «преподаватель» задаёт вопросы случайному участнику. На ответ даётся минута. Если участник отвечает неуверенно, вопрос попадает в список на доучивание.</p>
+<ul>
+  <li>Покажите функциональные зависимости таблицы orders. Почему она в 3НФ?</li>
+  <li>Зачем balances, если баланс можно посчитать по ledger? Как они не разъезжаются?</li>
+  <li>Что произойдёт, если удалить пользователя, у которого есть заказы?</li>
+  <li>Какие три бизнес-ограничения вы считаете нетривиальными и почему?</li>
+  <li>Как проверяется CSV при загрузке? Что будет, если в группе указан несуществующий институт?</li>
+  <li>Покажите миграцию, которая меняет структуру и сохраняет данные.</li>
+  <li>Где в ваших запросах внешнее соединение, EXISTS, многоэтапный CTE, оконная функция?</li>
+  <li>Чем материализованное представление отличается от обычного? Что будет, если пересчёт упадёт?</li>
+  <li>Какие права у роли приложения? Может ли она изменить ledger?</li>
+  <li>Воспроизведите аномалию на балансе студента, а не на товаре.</li>
+  <li>Почему READ COMMITTED, а не SERIALIZABLE?</li>
+  <li>Покажите план запроса истории баллов без индекса. Где основная стоимость?</li>
+  <li>Как индексы влияют на вставку в ledger?</li>
+  <li>Добавьте при мне новое ограничение. Какой будет номер миграции, что поменяется в Go?</li>
+  <li>Как обрабатывается нарушение уникальности на уровне API?</li>
+  <li>Что именно в проекте сделали лично вы?</li>
+</ul>
+
+<h2>5. Риски</h2>
+<table>
+  <tr><th>Риск</th><th>Как снижаем</th></tr>
+  <tr><td>Стенд не собирается на ноутбуке для защиты</td><td>Проверка на Д−7 и Д−1, образы скачаны заранее, запасные скриншоты и вывод тестов.</td></tr>
+  <tr><td>Демо-данные не совпадают с датой защиты</td><td>Переустановка утром в день защиты, при необходимости под новым именем проекта <code>-p</code>.</td></tr>
+  <tr><td>Участник не отвечает по чужому блоку</td><td>Перекрёстное изучение (раздел 3), две репетиции с вопросами случайному участнику.</td></tr>
+  <tr><td>Преподаватель просит сложное изменение</td><td>Каждый отработал миграцию 0010 и правку отчёта, заготовки ответов есть в плане защиты.</td></tr>
+  <tr><td>Не укладываемся в 20 минут</td><td>Хронометраж на репетициях. Тесты и Compose показываем записанными, без живого прогона.</td></tr>
+  <tr><td>Записки не по ГОСТ или с расхождениями</td><td>Взаимная вычитка на Д−4, сверка цифр с репозиторием по чек-листу.</td></tr>
+</table>
+
+</main>
+</body>
+</html>
