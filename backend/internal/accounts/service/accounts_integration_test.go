@@ -136,6 +136,23 @@ func assertCode(t *testing.T, err error, want string) {
 func TestFT1SR01CodeBudgetConcurrentRegistrationAndRollback(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
+
+	// BA-REG-03: an occupied MAI address is rejected before sending a new code.
+	occupiedEmail := f.email("already-registered")
+	const occupiedUser = `
+		INSERT INTO users(full_name, email, password_hash, consent_at, consent_version)
+		VALUES ('Уже зарегистрированный студент', $1, 'fixture', now(), 'test-v1')
+	`
+	if _, err := f.pool.Exec(ctx, occupiedUser, occupiedEmail); err != nil {
+		t.Fatal(err)
+	}
+	deliveriesBefore := f.mail.deliveries
+	_, err := f.account.RequestCode(ctx, "registration", model.CodeRequest{Email: occupiedEmail, Consent: true})
+	assertCode(t, err, "email_taken")
+	if f.mail.deliveries != deliveriesBefore {
+		t.Fatal("registration code was sent to an already registered email")
+	}
+
 	email := f.email("otp")
 	start := make(chan struct{})
 	done := make(chan error, 2)
@@ -180,7 +197,7 @@ func TestFT1SR01CodeBudgetConcurrentRegistrationAndRollback(t *testing.T) {
 	if actual == in.Code {
 		in.Code = "222222"
 	}
-	_, err := f.account.Register(ctx, in)
+	_, err = f.account.Register(ctx, in)
 	assertCode(t, err, "code_attempts_exceeded")
 	// New service instance shares the persistent limit.
 	f.account = service.New(repository.Repository{Pool: f.pool}, f.mail, f.cfg)

@@ -28,7 +28,7 @@ func TestBP12ConcurrentPurchaseAndReturn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	var student, staff, before int64
+	var student, competitor, staff, before, competitorBefore int64
 	const query = `
 		SELECT
 		    student_id,
@@ -41,15 +41,26 @@ func TestBP12ConcurrentPurchaseAndReturn(t *testing.T) {
 	if err = pool.QueryRow(ctx, query).Scan(&student, &before); err != nil {
 		t.Fatal(err)
 	}
+	const competitorQuery = `
+		SELECT student_id, value
+		FROM balances
+		WHERE value >= 1 AND student_id <> $1
+		ORDER BY value DESC
+		LIMIT 1
+	`
+	if err = pool.QueryRow(ctx, competitorQuery, student).Scan(&competitor, &competitorBefore); err != nil {
+		t.Fatal(err)
+	}
 	const selectUserRolesQuery = `
 		SELECT user_id
 		FROM user_roles
 		    JOIN roles ON roles.id = role_id
 		WHERE code = 'shop'
 		    AND user_id <> $1
+		    AND user_id <> $2
 		LIMIT 1
 	`
-	if err = pool.QueryRow(ctx, selectUserRolesQuery, student).Scan(&staff); err != nil {
+	if err = pool.QueryRow(ctx, selectUserRolesQuery, student, competitor).Scan(&staff); err != nil {
 		t.Fatal(err)
 	}
 	s := service.New(postgres.New(pool), nil, time.Now)
@@ -59,18 +70,21 @@ func TestBP12ConcurrentPurchaseAndReturn(t *testing.T) {
 	}
 	keys := []string{actionKey(), actionKey()}
 	type attempt struct {
+		actor  int64
 		key    string
 		result service.Result
 		err    error
 	}
 	ch := make(chan attempt, 2)
 	var wg sync.WaitGroup
-	for _, key := range keys {
+	for i, actor := range []int64{student, competitor} {
+		key := keys[i]
+		actor := actor
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			result, err := s.Purchase(ctx, student, p.ID, 1, key)
-			ch <- attempt{key, result, err}
+			result, err := s.Purchase(ctx, actor, p.ID, 1, key)
+			ch <- attempt{actor, key, result, err}
 		}()
 	}
 	wg.Wait()
@@ -92,11 +106,11 @@ func TestBP12ConcurrentPurchaseAndReturn(t *testing.T) {
 		t.Fatal("expected exactly one purchase")
 	}
 	id := win.result.Order.ID
-	repeat, err := s.Purchase(ctx, student, p.ID, 1, win.key)
+	repeat, err := s.Purchase(ctx, win.actor, p.ID, 1, win.key)
 	if err != nil || repeat.Order.ID != id || !repeat.Repeated {
 		t.Fatalf("repeat: %v, %v", repeat, err)
 	}
-	if _, err = s.Transition(ctx, student, id, "issued", ""); !errors.Is(err, model.ErrSelf) {
+	if _, err = s.Transition(ctx, win.actor, id, "issued", ""); !errors.Is(err, model.ErrSelf) {
 		t.Fatalf("own issue: %v", err)
 	}
 	if _, err = s.Transition(ctx, staff, id, "issued", ""); err != nil {
@@ -124,7 +138,21 @@ func TestBP12ConcurrentPurchaseAndReturn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if balance != before || stock != 1 {
-		t.Fatalf("balance=%d, stock=%d", balance, stock)
+		t.Fatalf("student balance=%d, want=%d, stock=%d", balance, before, stock)
+	}
+	var competitorAfter int64
+	if err = pool.QueryRow(ctx, `SELECT value FROM balances WHERE student_id = $1`, competitor).Scan(&competitorAfter); err != nil {
+		t.Fatal(err)
+	}
+	if competitorAfter != competitorBefore {
+		t.Fatalf("competitor balance=%d, want=%d", competitorAfter, competitorBefore)
+	}
+	var productOrders int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM orders WHERE product_id = $1`, p.ID).Scan(&productOrders); err != nil {
+		t.Fatal(err)
+	}
+	if productOrders != 1 {
+		t.Fatalf("last unit was sold %d times, want exactly once", productOrders)
 	}
 }
 
@@ -172,6 +200,12 @@ func TestFT17CatalogAndFT18PriceConfirmation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Keep an older order at price 1; changing the catalog price must not rewrite it.
+	oldOrder, err := s.Purchase(ctx, id, p.ID, 1, actionKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Stock-- // one of the two units is now reserved by the historical order
 	price, stock, wrong := int32(2), int32(3), int32(0)
 	if _, err = s.UpdateProduct(ctx, staff, p.ID, model.Patch{Price: &price, Stock: &stock, ExpectedStock: &wrong}, nil); err == nil {
 		t.Fatal("stale catalog patch accepted")
@@ -202,6 +236,10 @@ func TestFT17CatalogAndFT18PriceConfirmation(t *testing.T) {
 	}
 	if _, err = s.MyOrder(ctx, id, o.ID); err != nil {
 		t.Fatal(err)
+	}
+	storedOldOrder, err := s.MyOrder(ctx, id, oldOrder.Order.ID)
+	if err != nil || storedOldOrder.Price != 1 {
+		t.Fatalf("historical order price changed after catalog update: %+v, %v", storedOldOrder, err)
 	}
 	items, err := s.Orders(ctx, id, "placed", model.Page{Number: 1, Size: 50})
 	if err != nil || len(items) == 0 {

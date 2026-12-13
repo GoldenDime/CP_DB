@@ -100,14 +100,19 @@ docker compose -p mai-loyalty-check stop
 
 ## Проверки
 
+Инструкции по Python/pytest и подготовке изолированного Compose-стенда находятся в [tests/README.md](tests/README.md).
+
 ```sh
+python -m pip install -r tests/requirements.txt
+python -m pytest -q tests
+python3 -m pip install -r db/tests/requirements.txt
+python3 db/tests/run.py
 (cd backend && go test -race ./...)
 tests/run-shop.sh
 tests/run-academic.sh
-python3 db/tests/run.py
 ```
 
-Последняя команда требует зависимостей из `db/tests/requirements.txt`. Технические проверки и интеграционные тесты Go поднимают собственный временный PostgreSQL. Испытания HTTP и браузера используют выделенный демонстрационный проект Compose.
+`db/tests/run.py` создаёт отдельный временный PostgreSQL 16, применяет миграции и запускает pytest-проверки ограничений, транзакций и аналитических отчётов с контрольными результатами. API-тесты требуют отдельного локального Compose-проекта с `BS_DATASET=demo`; без настроенного `BS_E2E_URL` они пропускаются.
 
 Для проверки спецификации нужен Python с `openapi-spec-validator==0.7.2`. Команда валидирует контракт и проверяет, что сборка совпадает с исходными описаниями модулей.
 

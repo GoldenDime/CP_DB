@@ -420,11 +420,26 @@ func TestFT13_FT15_AdminTimeAndHistoricalGroup(t *testing.T) {
 	mark := a.Mark{StudentID: student, GroupID: group, Key: uuid.NewString(), Status: "absent"}
 	b := a.Batch{Version: new(int64), Marks: []a.Mark{mark}}
 	body, _ := json.Marshal(b)
-	request("PUT", target, teacher, "teacher", string(body), 409)
+	beforeStart := request("PUT", target, teacher, "teacher", string(body), 409)
+	if !strings.Contains(string(beforeStart), `"code":"attendance_not_open"`) {
+		t.Fatalf("unexpected pre-start rejection: %s", beforeStart)
+	}
 	request("GET", target, student, "", "", 401)
 	request("GET", target, student, "student", "", 403)
 	clock = first
 	request("PUT", target, teacher, "teacher", string(body), 200)
+	// The teacher can still correct the sheet one nanosecond before the next day.
+	clock = d.AddDate(0, 0, 1).Add(-time.Nanosecond)
+	current, err := svc.Sheet(ctx, id, teacher, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Version = &current.Version
+	body, _ = json.Marshal(b)
+	response := request("PUT", target, teacher, "teacher", string(body), 200)
+	if !strings.Contains(string(response), `"attendance_version":"2"`) {
+		t.Fatalf("same-day correction did not advance attendance revision: %s", response)
+	}
 	// Only newly enrolled students get the new badge after the first submission.
 	newStudent := account(t, pool)
 	const insertStudentsQuery = `
@@ -444,7 +459,10 @@ func TestFT13_FT15_AdminTimeAndHistoricalGroup(t *testing.T) {
 	clock = d.AddDate(0, 0, 1)
 	b.Version = &sheet.Version
 	body, _ = json.Marshal(b)
-	request("PUT", target, teacher, "teacher", string(body), 409)
+	afterMidnight := request("PUT", target, teacher, "teacher", string(body), 409)
+	if !strings.Contains(string(afterMidnight), `"code":"attendance_locked"`) {
+		t.Fatalf("unexpected after-midnight rejection: %s", afterMidnight)
+	}
 	bad := a.Correction{Mark: mark, Version: b.Version, Reason: "review"}
 	bad.Key = uuid.NewString()
 	bad.Status = "present"
