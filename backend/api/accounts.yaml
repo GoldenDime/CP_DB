@@ -1,0 +1,437 @@
+paths:
+  /consent:
+    get:
+      operationId: "readConsent"
+      summary: "Актуальный текст и версия согласия"
+      tags: ["Accounts"]
+      security: []
+      responses:
+        "200": {"description": "Актуальный текст и версия согласия", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctConsent"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /auth/register/code:
+    post:
+      operationId: "sendRegistrationCode"
+      summary: "Отправить код регистрации"
+      tags: ["Accounts"]
+      security: []
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["email", "consent"], "properties": {"email": {"type": "string", "format": "email", "maxLength": 255}, "consent": {"type": "boolean", "enum": [true]}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Отправить код регистрации", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctSent"}}}}
+        "409": {"description": "email_taken", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "422": {"description": "consent_required, email_domain_not_allowed или validation_failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "429": {"description": "code_resend_too_soon или rate_limited", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "503": {"description": "mail_unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /auth/register:
+    post:
+      operationId: "registerAccount"
+      summary: "Зарегистрировать пользователя"
+      tags: ["Accounts"]
+      security: []
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["email", "full_name", "password", "code", "consent", "consent_version"], "properties": {"email": {"type": "string", "format": "email", "maxLength": 255}, "full_name": {"type": "string", "minLength": 2, "maxLength": 150, "pattern": "^[А-Яа-яЁёA-Za-z -]+$"}, "password": {"type": "string", "minLength": 8, "maxLength": 1024, "format": "password"}, "code": {"type": "string", "pattern": "^[0-9]{6}$"}, "consent": {"type": "boolean", "enum": [true]}, "consent_version": {"type": "string", "minLength": 1, "maxLength": 20}}, "additionalProperties": false}}}}
+      responses:
+        "201": {"description": "Зарегистрировать пользователя", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctSession"}}}}
+        "409": {"description": "email_taken или consent_version_changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "422": {"description": "code_invalid, consent_required, email_domain_not_allowed или validation_failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "429": {"description": "code_attempts_exceeded", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /auth/login:
+    post:
+      operationId: "loginAccount"
+      summary: "Войти и получить сессию"
+      tags: ["Accounts"]
+      security: []
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["email", "password"], "properties": {"email": {"type": "string", "format": "email", "maxLength": 255}, "password": {"type": "string", "format": "password"}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Войти и получить сессию", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctSession"}}}}
+        "401": {"description": "invalid_credentials", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "403": {"description": "account_disabled", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "429": {"description": "login_locked или rate_limited", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /auth/password-reset/code:
+    post:
+      operationId: "requestPasswordReset"
+      summary: "Запросить код восстановления"
+      tags: ["Accounts"]
+      description: "Нейтральный ответ для любого корректного адреса. Письмо отправляется только активированному аккаунту."
+      security: []
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["email"], "properties": {"email": {"type": "string", "format": "email", "maxLength": 255}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Запросить код восстановления", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctSent"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /auth/password-reset:
+    post:
+      operationId: "resetPassword"
+      summary: "Установить новый пароль и отозвать сессии"
+      tags: ["Accounts"]
+      security: []
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["email", "code", "new_password"], "properties": {"email": {"type": "string", "format": "email", "maxLength": 255}, "code": {"type": "string", "pattern": "^[0-9]{6}$"}, "new_password": {"type": "string", "minLength": 8, "maxLength": 1024, "format": "password"}}, "additionalProperties": false}}}}
+      responses:
+        "204": {"description": "Установить новый пароль и отозвать сессии"}
+        "422": {"description": "code_invalid или validation_failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "429": {"description": "code_attempts_exceeded", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /auth/onboarding:
+    get:
+      operationId: "getOnboarding"
+      summary: "Узнать условия первого входа"
+      tags: ["Accounts"]
+      responses:
+        "200": {"description": "Узнать условия первого входа", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctOnboardingInfo"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+    post:
+      operationId: "completeOnboarding"
+      summary: "Завершить первый вход"
+      tags: ["Accounts"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["new_password", "consent", "consent_version"], "properties": {"new_password": {"type": "string", "minLength": 8, "maxLength": 1024, "format": "password"}, "consent": {"type": "boolean", "enum": [true]}, "consent_version": {"type": "string", "minLength": 1, "maxLength": 20}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Завершить первый вход", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctSession"}}}}
+        "409": {"description": "consent_version_changed или onboarding_completed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "401": {"description": "session_expired", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /auth/logout:
+    post:
+      operationId: "logoutAccount"
+      summary: "Завершить текущую сессию"
+      tags: ["Accounts"]
+      responses:
+        "204": {"description": "Завершить текущую сессию"}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /me:
+    get:
+      operationId: "getMyProfile"
+      summary: "Прочитать свой профиль"
+      tags: ["Accounts"]
+      responses:
+        "200": {"description": "Прочитать свой профиль", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctProfile"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /faculties:
+    get:
+      operationId: "listFaculties"
+      summary: "Факультеты для выбора группы"
+      tags: ["Accounts"]
+      responses:
+        "200": {"description": "Факультеты для выбора группы", "content": {"application/json": {"schema": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AcctFaculty"}}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /groups:
+    get:
+      operationId: "listGroups"
+      summary: "Группы выбранного факультета и курса"
+      tags: ["Accounts"]
+      parameters: [{"name": "faculty_id", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}}, {"name": "course", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 6}}]
+      responses:
+        "200": {"description": "Группы выбранного факультета и курса", "content": {"application/json": {"schema": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AcctGroup"}}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /me/student:
+    post:
+      operationId: "selectStudentGroup"
+      summary: "Выбрать первую группу и создать баланс"
+      tags: ["Accounts"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["group_id"], "properties": {"group_id": {"type": "string", "pattern": "^[1-9][0-9]*$"}}, "additionalProperties": false}}}}
+      responses:
+        "201": {"description": "Выбрать первую группу и создать баланс", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctEnrollment"}}}}
+        "403": {"description": "not_student_domain", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "409": {"description": "student_exists", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/users:
+    get:
+      operationId: "adminListUsers"
+      summary: "Поиск пользователей"
+      tags: ["Admin"]
+      parameters: [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1}}, {"name": "page_size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}, {"name": "q", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 255}}]
+      responses:
+        "200": {"description": "Поиск пользователей", "content": {"application/json": {"schema": {"type": "object", "required": ["items", "page", "page_size"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AcctUser"}}, "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 100}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/teachers:
+    get:
+      operationId: "adminListTeachers"
+      summary: "Поиск преподавателей из расписания"
+      tags: ["Admin"]
+      parameters: [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1}}, {"name": "page_size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}, {"name": "q", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 255}}]
+      responses:
+        "200": {"description": "Поиск преподавателей из расписания", "content": {"application/json": {"schema": {"type": "object", "required": ["items", "page", "page_size"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AcctTeacher"}}, "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 100}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+    post:
+      operationId: "adminCreateTeacher"
+      summary: "Подключить преподавателя по GUID"
+      tags: ["Admin"]
+      description: "Первичная подготовка возвращает временный пароль после COMMIT. При повторе согласованных параметров возвращаются идентификаторы без пароля."
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["teacher_guid", "email", "full_name"], "properties": {"teacher_guid": {"type": "string", "minLength": 1, "maxLength": 50}, "email": {"type": "string", "format": "email", "maxLength": 255}, "full_name": {"type": "string", "minLength": 2, "maxLength": 150, "pattern": "^[А-Яа-яЁёA-Za-z -]+$"}}, "additionalProperties": false}}}}
+      responses:
+        "201": {"description": "Подключить преподавателя по GUID", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctProvisioned"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/parameters:
+    get:
+      operationId: "adminListParameters"
+      summary: "Текущие значения параметров"
+      tags: ["Admin"]
+      parameters: [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1}}, {"name": "page_size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}]
+      responses:
+        "200": {"description": "Текущие значения параметров", "content": {"application/json": {"schema": {"type": "object", "required": ["items", "page", "page_size"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AcctParameter"}}, "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 100}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/audit:
+    get:
+      operationId: "adminListAudit"
+      summary: "Журнал изменений"
+      tags: ["Admin"]
+      parameters: [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1}}, {"name": "page_size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}, {"name": "table_name", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 63}}, {"name": "record_id", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 100}}]
+      responses:
+        "200": {"description": "Журнал изменений", "content": {"application/json": {"schema": {"type": "object", "required": ["items", "page", "page_size"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AcctAudit"}}, "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 100}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/time-slots:
+    get:
+      operationId: "adminListTimeSlots"
+      summary: "Слоты занятий"
+      tags: ["Admin"]
+      parameters: [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1}}, {"name": "page_size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}]
+      responses:
+        "200": {"description": "Слоты занятий", "content": {"application/json": {"schema": {"type": "object", "required": ["items", "page", "page_size"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AcctSlot"}}, "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 100}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+    post:
+      operationId: "adminCreateSlot"
+      summary: "Добавить слот расписания"
+      tags: ["Admin"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctSlot"}}}}
+      responses:
+        "201": {"description": "Добавить слот расписания", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctSlot"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/teachers/{id}/account:
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}]
+    put:
+      operationId: "adminLinkTeacher"
+      summary: "Привязать свободную запись расписания к аккаунту с ролью teacher"
+      tags: ["Admin"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["user_id", "reason"], "properties": {"user_id": {"type": "string", "pattern": "^[1-9][0-9]*$"}, "reason": {"type": "string", "minLength": 1, "maxLength": 300}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Привязать свободную запись расписания к аккаунту с ролью teacher", "content": {"application/json": {"schema": {"type": "object", "required": ["teacher_id", "user_id"], "properties": {"teacher_id": {"type": "string", "pattern": "^[1-9][0-9]*$"}, "user_id": {"type": "string", "pattern": "^[1-9][0-9]*$"}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/teachers/{id}/temporary-password:
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}]
+    post:
+      operationId: "adminReissuePassword"
+      summary: "Перевыпустить временный пароль до первого входа"
+      tags: ["Admin"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["reason"], "properties": {"reason": {"type": "string", "minLength": 1, "maxLength": 300}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Перевыпустить временный пароль до первого входа", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctProvisioned"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/users/{id}/roles/{code}:
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}, {"name": "code", "in": "path", "required": true, "schema": {"type": "string", "enum": ["teacher", "shop"]}}]
+    put:
+      operationId: "adminAssignRole"
+      summary: "Назначить teacher или shop"
+      tags: ["Admin"]
+      responses:
+        "200": {"description": "Назначить teacher или shop", "content": {"application/json": {"schema": {"type": "object", "required": ["user_id", "role"], "properties": {"user_id": {"type": "string", "pattern": "^[1-9][0-9]*$"}, "role": {"type": "string", "enum": ["teacher", "shop"]}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+    delete:
+      operationId: "adminRemoveRole"
+      summary: "Снять teacher или shop"
+      tags: ["Admin"]
+      responses:
+        "204": {"description": "Снять teacher или shop"}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/parameters/{code}:
+    parameters: [{"name": "code", "in": "path", "required": true, "schema": {"type": "string", "enum": ["points_per_lesson", "email_domains", "code_window_minutes", "return_days"]}}]
+    put:
+      operationId: "adminUpdateParameter"
+      summary: "Сохранить значение параметра"
+      tags: ["Admin"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["value"], "properties": {"value": {"type": "string", "maxLength": 255}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Сохранить значение параметра", "content": {"application/json": {"schema": {"type": "object", "required": ["code", "value"], "properties": {"code": {"type": "string", "enum": ["points_per_lesson", "email_domains", "code_window_minutes", "return_days"]}, "value": {"type": "string"}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/students/{id}/group:
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}]
+    put:
+      operationId: "adminMoveStudent"
+      summary: "Перевести студента с сохранением исторических посещений"
+      tags: ["Admin"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["group_id", "reason"], "properties": {"group_id": {"type": "string", "pattern": "^[1-9][0-9]*$"}, "reason": {"type": "string", "minLength": 1, "maxLength": 300}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Перевести студента с сохранением исторических посещений", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctEnrollment"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/users/{id}/deactivate:
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}]
+    post:
+      operationId: "adminDeactivate"
+      summary: "Деактивировать аккаунт и отозвать сессии"
+      tags: ["Admin"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["reason"], "properties": {"reason": {"type": "string", "minLength": 1, "maxLength": 300}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Деактивировать аккаунт и отозвать сессии", "content": {"application/json": {"schema": {"type": "object", "required": ["user_id"], "properties": {"user_id": {"type": "string", "pattern": "^[1-9][0-9]*$"}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/users/{id}/anonymize:
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}]
+    post:
+      operationId: "adminAnonymize"
+      summary: "Обезличить деактивированный аккаунт"
+      tags: ["Admin"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["reason"], "properties": {"reason": {"type": "string", "minLength": 1, "maxLength": 300}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Обезличить деактивированный аккаунт", "content": {"application/json": {"schema": {"type": "object", "required": ["user_id"], "properties": {"user_id": {"type": "string", "pattern": "^[1-9][0-9]*$"}}, "additionalProperties": false}}}}
+        "409": {"description": "account_active", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/groups/promote:
+    post:
+      operationId: "adminPromoteGroups"
+      summary: "Изменить номера и курс групп по явному соответствию"
+      tags: ["Admin"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["mapping", "reason"], "properties": {"mapping": {"type": "array", "items": {"$ref": "#/components/schemas/AcctChange"}, "minItems": 1, "maxItems": 3000}, "reason": {"type": "string", "minLength": 1, "maxLength": 300}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Изменить номера и курс групп по явному соответствию", "content": {"application/json": {"schema": {"type": "object", "required": ["groups"], "properties": {"groups": {"type": "integer"}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/time-slots/{id}:
+    parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}]
+    put:
+      operationId: "adminUpdateSlot"
+      summary: "Изменить ещё не использованный слот"
+      tags: ["Admin"]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["starts_at", "ends_at"], "properties": {"slot_no": {"type": "integer", "minimum": 1, "maximum": 10}, "starts_at": {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"}, "ends_at": {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"}}, "additionalProperties": false}}}}
+      responses:
+        "200": {"description": "Изменить ещё не использованный слот", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctSlot"}}}}
+        "409": {"description": "slot_in_use", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+components:
+  schemas:
+    AcctConsent:
+      type: "object"
+      required: ["consent_version", "consent_text"]
+      properties:
+        consent_version: {"type": "string", "minLength": 1, "maxLength": 20}
+        consent_text: {"type": "string"}
+      additionalProperties: false
+    AcctOnboardingInfo:
+      type: "object"
+      required: ["consent_version", "consent_text", "must_change_password"]
+      properties:
+        consent_version: {"type": "string", "minLength": 1, "maxLength": 20}
+        consent_text: {"type": "string"}
+        must_change_password: {"type": "boolean"}
+      additionalProperties: false
+    AcctSent:
+      type: "object"
+      required: ["next_retry_at"]
+      properties:
+        next_retry_at: {"type": "string", "format": "date-time"}
+      additionalProperties: false
+    AcctSession:
+      type: "object"
+      required: ["token", "expires_at", "onboarding_required"]
+      properties:
+        token: {"type": "string"}
+        expires_at: {"type": "string", "format": "date-time"}
+        onboarding_required: {"type": "boolean"}
+      additionalProperties: false
+    AcctProfile:
+      type: "object"
+      required: ["id", "email", "full_name", "roles", "student_id", "group_id", "teacher_id", "student_domain"]
+      properties:
+        id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        email: {"type": "string", "format": "email", "maxLength": 255}
+        full_name: {"type": "string", "minLength": 2, "maxLength": 150, "pattern": "^[А-Яа-яЁёA-Za-z -]+$"}
+        roles: {"type": "array", "items": {"type": "string", "enum": ["teacher", "shop", "admin"]}}
+        student_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        group_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        teacher_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        student_domain: {"type": "boolean"}
+      additionalProperties: false
+    AcctFaculty:
+      type: "object"
+      required: ["id", "name", "mai_code"]
+      properties:
+        id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        name: {"type": "string"}
+        mai_code: {"type": "string", "nullable": true}
+      additionalProperties: false
+    AcctGroup:
+      type: "object"
+      required: ["id", "number", "course", "faculty_id"]
+      properties:
+        id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        number: {"type": "string"}
+        course: {"type": "integer", "minimum": 1, "maximum": 6}
+        faculty_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+      additionalProperties: false
+    AcctEnrollment:
+      type: "object"
+      required: ["student_id", "group_id"]
+      properties:
+        student_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        group_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+      additionalProperties: false
+    AcctUser:
+      type: "object"
+      required: ["id", "email", "full_name", "is_active", "roles", "group_id", "teacher_id", "must_change_password"]
+      properties:
+        id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        email: {"type": "string", "format": "email", "maxLength": 255}
+        full_name: {"type": "string", "minLength": 2, "maxLength": 150, "pattern": "^[А-Яа-яЁёA-Za-z -]+$"}
+        is_active: {"type": "boolean"}
+        roles: {"type": "array", "items": {"type": "string", "enum": ["teacher", "shop", "admin"]}}
+        group_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        teacher_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        must_change_password: {"type": "boolean"}
+      additionalProperties: false
+    AcctTeacher:
+      type: "object"
+      required: ["id", "teacher_guid", "full_name", "user_id"]
+      properties:
+        id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        teacher_guid: {"type": "string", "nullable": true}
+        full_name: {"type": "string"}
+        user_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+      additionalProperties: false
+    AcctParameter:
+      type: "object"
+      required: ["code", "value", "updated_by", "updated_at"]
+      properties:
+        code: {"type": "string", "enum": ["points_per_lesson", "email_domains", "code_window_minutes", "return_days"]}
+        value: {"type": "string"}
+        updated_by: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        updated_at: {"type": "string", "format": "date-time"}
+      additionalProperties: false
+    AcctAudit:
+      type: "object"
+      required: ["id", "table_name", "record_id", "old_value", "new_value", "user_id", "db_user", "changed_at"]
+      properties:
+        id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        table_name: {"type": "string"}
+        record_id: {"type": "string"}
+        old_value: {"type": "object", "nullable": true}
+        new_value: {"type": "object", "nullable": true}
+        user_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        db_user: {"type": "string"}
+        changed_at: {"type": "string", "format": "date-time"}
+      additionalProperties: false
+    AcctSlot:
+      type: "object"
+      required: ["slot_no", "starts_at", "ends_at"]
+      properties:
+        slot_no: {"type": "integer", "minimum": 1, "maximum": 10}
+        starts_at: {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"}
+        ends_at: {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"}
+      additionalProperties: false
+    AcctProvisioned:
+      type: "object"
+      required: ["teacher_id", "user_id"]
+      properties:
+        teacher_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        user_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        temporary_password: {"type": "string"}
+      additionalProperties: false
+    AcctChange:
+      type: "object"
+      required: ["group_id", "old_number", "new_number", "old_course", "new_course"]
+      properties:
+        group_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        old_number: {"type": "string", "maxLength": 30}
+        new_number: {"type": "string", "maxLength": 30}
+        old_course: {"type": "integer", "minimum": 1, "maximum": 6}
+        new_course: {"type": "integer", "minimum": 1, "maximum": 6}
+      additionalProperties: false
+    AcctError:
+      type: "object"
+      required: ["error"]
+      properties:
+        error: {"type": "object", "required": ["code", "message", "request_id"], "properties": {"code": {"type": "string"}, "message": {"type": "string"}, "details": {}, "fields": {}, "request_id": {"type": "string"}}}

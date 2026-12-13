@@ -1,0 +1,205 @@
+{
+ "server": "16.16",
+ "counts": {
+  "students": 5000,
+  "lessons": 4700,
+  "attendances": 105000,
+  "operations": 105000,
+  "ledger": 105000
+ },
+ "student": 2501,
+ "day": "2026-12-06",
+ "period": [
+  "2026-11-19",
+  "2026-12-09"
+ ],
+ "sizes": {
+  "ledger_pkey": 2367488,
+  "ledger_operation_idx": 2367488,
+  "ledger_student_idx": 4431872,
+  "ledger": 7168000
+ },
+ "queries": [
+  {
+   "id": "Q1",
+   "title": "История баллов студента, 20 последних операций",
+   "sql": "SELECT o.id, o.type, o.created_at, l.amount FROM operations o JOIN ledger l ON l.operation_id = o.id WHERE o.student_id = 2501 ORDER BY o.created_at DESC, o.id DESC LIMIT 20",
+   "dropped": [
+    "operations_student_idx",
+    "ledger_operation_idx"
+   ],
+   "with_index": {
+    "ms": 0.1,
+    "buffers": 83,
+    "scans": [
+     "Index Scan ledger_operation_idx",
+     "Index Scan operations_student_idx"
+    ],
+    "plan": "Limit\n  ->  Nested Loop\n        ->  Index Scan using operations_student_idx on operations o\n              Index Cond: (student_id = 2501)\n        ->  Index Scan using ledger_operation_idx on ledger l\n              Index Cond: (operation_id = o.id)"
+   },
+   "without_index": {
+    "ms": 16.54,
+    "buffers": 1321,
+    "scans": [
+     "Index Scan operations_id_student_id_key",
+     "Seq Scan"
+    ],
+    "plan": "Limit\n  ->  Sort\n        Sort Key: o.created_at DESC, o.id DESC\n        ->  Hash Join\n              Hash Cond: (l.operation_id = o.id)\n              ->  Seq Scan on ledger l\n              ->  Hash\n                    ->  Index Scan Backward using operations_id_student_id_key on operations o\n                          Index Cond: (student_id = 2501)"
+   }
+  },
+  {
+   "id": "Q2",
+   "title": "Сверка баланса: сумма ledger одного студента",
+   "sql": "SELECT sum(amount) FROM ledger WHERE student_id = 2501",
+   "dropped": [
+    "ledger_student_idx"
+   ],
+   "with_index": {
+    "ms": 0.09,
+    "buffers": 24,
+    "scans": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan ledger_student_idx"
+    ],
+    "plan": "Aggregate\n  ->  Bitmap Heap Scan on ledger\n        Recheck Cond: (student_id = 2501)\n        ->  Bitmap Index Scan on ledger_student_idx\n              Index Cond: (student_id = 2501)"
+   },
+   "without_index": {
+    "ms": 3.52,
+    "buffers": 875,
+    "scans": [
+     "Seq Scan"
+    ],
+    "plan": "Aggregate\n  ->  Seq Scan on ledger\n        Filter: (student_id = 2501)"
+   }
+  },
+  {
+   "id": "Q3",
+   "title": "Посещаемость студента за период (формула attendance_rate)",
+   "sql": "SELECT round(100.0 * count(*) FILTER (WHERE a.status = 'present') / nullif(count(*), 0), 1) FROM attendances a JOIN lessons l ON l.id = a.lesson_id WHERE a.student_id = 2501 AND l.lesson_date BETWEEN '2026-11-19' AND '2026-12-09'",
+   "dropped": [
+    "attendances_student_idx"
+   ],
+   "with_index": {
+    "ms": 0.1,
+    "buffers": 86,
+    "scans": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan attendances_student_idx",
+     "Index Scan lessons_pkey"
+    ],
+    "plan": "Aggregate\n  ->  Nested Loop\n        ->  Bitmap Heap Scan on attendances a\n              Recheck Cond: (student_id = 2501)\n              ->  Bitmap Index Scan on attendances_student_idx\n                    Index Cond: (student_id = 2501)\n        ->  Index Scan using lessons_pkey on lessons l\n              Index Cond: (id = a.lesson_id)\n              Filter: ((lesson_date >= '2026-11-19'::date) AND (lesson_date <= '2026-12-09'::date))"
+   },
+   "without_index": {
+    "ms": 3.7,
+    "buffers": 1045,
+    "scans": [
+     "Index Scan lessons_pkey",
+     "Seq Scan"
+    ],
+    "plan": "Aggregate\n  ->  Nested Loop\n        ->  Seq Scan on attendances a\n              Filter: (student_id = 2501)\n        ->  Index Scan using lessons_pkey on lessons l\n              Index Cond: (id = a.lesson_id)\n              Filter: ((lesson_date >= '2026-11-19'::date) AND (lesson_date <= '2026-12-09'::date))"
+   }
+  },
+  {
+   "id": "Q4a",
+   "title": "Посещаемость групп за один день",
+   "sql": "SELECT g.number, round(100.0 * count(*) FILTER (WHERE a.status = 'present') / count(*), 1) FROM attendances a JOIN lessons l ON l.id = a.lesson_id JOIN groups g ON g.id = a.group_id WHERE l.lesson_date = '2026-12-06' GROUP BY g.number",
+   "dropped": [
+    "lessons_date_idx"
+   ],
+   "with_index": {
+    "ms": 12.51,
+    "buffers": 990,
+    "scans": [
+     "Index Scan lessons_date_idx",
+     "Seq Scan"
+    ],
+    "plan": "HashAggregate\n  Group Key: g.number\n  ->  Hash Join\n        Hash Cond: (a.group_id = g.id)\n        ->  Hash Join\n              Hash Cond: (a.lesson_id = l.id)\n              ->  Seq Scan on attendances a\n              ->  Hash\n                    ->  Index Scan using lessons_date_idx on lessons l\n                          Index Cond: (lesson_date = '2026-12-06'::date)\n        ->  Hash\n              ->  Seq Scan on groups g"
+   },
+   "without_index": {
+    "ms": 12.78,
+    "buffers": 1037,
+    "scans": [
+     "Seq Scan"
+    ],
+    "plan": "HashAggregate\n  Group Key: g.number\n  ->  Hash Join\n        Hash Cond: (a.group_id = g.id)\n        ->  Hash Join\n              Hash Cond: (a.lesson_id = l.id)\n              ->  Seq Scan on attendances a\n              ->  Hash\n                    ->  Seq Scan on lessons l\n                          Filter: (lesson_date = '2026-12-06'::date)\n        ->  Hash\n              ->  Seq Scan on groups g"
+   }
+  },
+  {
+   "id": "Q4b",
+   "title": "Посещаемость групп за неделю",
+   "sql": "SELECT g.number, round(100.0 * count(*) FILTER (WHERE a.status = 'present') / count(*), 1) FROM attendances a JOIN lessons l ON l.id = a.lesson_id JOIN groups g ON g.id = a.group_id WHERE l.lesson_date BETWEEN '2026-12-06'::date - 6 AND '2026-12-06' GROUP BY g.number",
+   "dropped": [
+    "lessons_date_idx"
+   ],
+   "with_index": {
+    "ms": 21.05,
+    "buffers": 1011,
+    "scans": [
+     "Index Scan lessons_date_idx",
+     "Seq Scan"
+    ],
+    "plan": "HashAggregate\n  Group Key: g.number\n  ->  Hash Join\n        Hash Cond: (a.group_id = g.id)\n        ->  Hash Join\n              Hash Cond: (a.lesson_id = l.id)\n              ->  Seq Scan on attendances a\n              ->  Hash\n                    ->  Index Scan using lessons_date_idx on lessons l\n                          Index Cond: ((lesson_date >= '2026-11-30'::date) AND (lesson_date <= '2026-12-06'::date))\n        ->  Hash\n              ->  Seq Scan on groups g"
+   },
+   "without_index": {
+    "ms": 20.88,
+    "buffers": 1037,
+    "scans": [
+     "Seq Scan"
+    ],
+    "plan": "HashAggregate\n  Group Key: g.number\n  ->  Hash Join\n        Hash Cond: (a.group_id = g.id)\n        ->  Hash Join\n              Hash Cond: (a.lesson_id = l.id)\n              ->  Seq Scan on attendances a\n              ->  Hash\n                    ->  Seq Scan on lessons l\n                          Filter: ((lesson_date >= '2026-11-30'::date) AND (lesson_date <= '2026-12-06'::date))\n        ->  Hash\n              ->  Seq Scan on groups g"
+   }
+  }
+ ],
+ "tuning": [
+  {
+   "id": "Q4a",
+   "setting": "random_page_cost = 1.1",
+   "result": {
+    "ms": 2.23,
+    "buffers": 852,
+    "scans": [
+     "Index Scan attendances_lesson_id_student_id_key",
+     "Index Scan lessons_date_idx",
+     "Seq Scan"
+    ],
+    "plan": "HashAggregate\n  Group Key: g.number\n  ->  Hash Join\n        Hash Cond: (a.group_id = g.id)\n        ->  Nested Loop\n              ->  Index Scan using lessons_date_idx on lessons l\n                    Index Cond: (lesson_date = '2026-12-06'::date)\n              ->  Index Scan using attendances_lesson_id_student_id_key on attendances a\n                    Index Cond: (lesson_id = l.id)\n        ->  Hash\n              ->  Seq Scan on groups g"
+   }
+  },
+  {
+   "id": "Q4b",
+   "setting": "random_page_cost = 1.1",
+   "result": {
+    "ms": 21.05,
+    "buffers": 1011,
+    "scans": [
+     "Index Scan lessons_date_idx",
+     "Seq Scan"
+    ],
+    "plan": "HashAggregate\n  Group Key: g.number\n  ->  Hash Join\n        Hash Cond: (a.group_id = g.id)\n        ->  Hash Join\n              Hash Cond: (a.lesson_id = l.id)\n              ->  Seq Scan on attendances a\n              ->  Hash\n                    ->  Index Scan using lessons_date_idx on lessons l\n                          Index Cond: ((lesson_date >= '2026-11-30'::date) AND (lesson_date <= '2026-12-06'::date))\n        ->  Hash\n              ->  Seq Scan on groups g"
+   }
+  }
+ ],
+ "inserts": {
+  "indexes+triggers": {
+   "ms": 753.0,
+   "trigger_ms": 726.8,
+   "rows": 5000
+  },
+  "no_secondary+triggers": {
+   "ms": 716.0,
+   "trigger_ms": 705.6,
+   "rows": 5000
+  },
+  "indexes_only": {
+   "ms": 118.1,
+   "trigger_ms": 102.4,
+   "rows": 5000
+  },
+  "no_secondary_only": {
+   "ms": 107.6,
+   "trigger_ms": 100.6,
+   "rows": 5000
+  }
+ },
+ "repeat": 9
+}

@@ -1,0 +1,19 @@
+digraph order {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=20, labelloc=t, nodesep=0.8, ranksep=1.2, pad=0.5,
+    label="Состояния заказа МВП 0 · v2.1\nСтатус определяется событием с максимальной revision"];
+  node [fontname="DejaVu Sans", fontsize=14, shape=box, style="rounded,filled", fillcolor="#FCE6C8", color="#A46824", margin="0.3,0.2"];
+  edge [fontname="DejaVu Sans", fontsize=11, color="#455362"];
+  start [shape=point,label="",fillcolor=black,color=black];
+  placed [label="Оформлен · placed\nrevision = 1; created_at = время placed\nоперация order_purchase, ledger −цена"];
+  issued [label="Выдан · issued\nrevision + 1"];
+  cancelled [label="Отменён · cancelled\norder_cancel → исходная покупка\nledger +цена, баланс и остаток восстановлены"];
+  returned [label="Возвращён · returned\norder_refund → исходная покупка\nledger +цена, баланс и остаток восстановлены"];
+  end [shape=doublecircle,label="",width=0.2,fillcolor=black,color=black];
+  start -> placed [label="shop.Purchase Go\nбаланс ≥ цены, товар доступен\nцена = expected_price, иначе 409\nблокировки Баланс → Товар"];
+  placed -> issued [label="shop Go\nроль shop, чужой заказ"];
+  placed -> cancelled [label="shop Go\nисполнитель — покупатель"];
+  issued -> returned [label="shop Go\nроль shop, чужой заказ\nв пределах текущей П-3 от времени issued"];
+  cancelled -> end;
+  returned -> end;
+  rules [shape=note,fillcolor="#F6F8FB",color="#8A99AA",label="Каждый переход блокирует orders и читает актуальное состояние.\nНовое событие получает следующую revision.\nКомпенсация, событие, баланс, остаток и аудит атомарны.\nПосле истечения П-3 статус остаётся issued, возврат отклоняется return_expired.\nПовтор компенсации не возвращает баллы и товар повторно."];
+}

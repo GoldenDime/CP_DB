@@ -1,0 +1,266 @@
+paths:
+  /teacher/lessons:
+    get:
+      operationId: "academicTeacherLessons"
+      summary: "Расписание преподавателя"
+      tags: ["Academic"]
+      description: "Доступно преподавателю с привязанным аккаунтом. Дата по умолчанию — сегодня по Москве."
+      parameters: [{"in": "query", "name": "date", "required": false, "schema": {"type": "string", "format": "date"}}]
+      responses:
+        "200": {"description": "Расписание преподавателя", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcademicLessons"}}}}
+        "401": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "403": {"description": "forbidden или schedule_not_linked", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "422": {"description": "validation_error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "503": {"description": "db_timeout или busy_retry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Ошибка приложения и идентификатор запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /teacher/lessons/{id}/attendance:
+    get:
+      operationId: "academicReadAttendance"
+      summary: "Ведомость своего занятия"
+      tags: ["Academic"]
+      description: "Доступно ведущему преподавателю. Исторический group_id сохраняется. До первой отметки status=null."
+      parameters: [{"in": "path", "name": "id", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}]
+      responses:
+        "200": {"description": "Ведомость своего занятия", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcademicSheet"}}}}
+        "401": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "403": {"description": "forbidden или незавершённый первый вход", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "422": {"description": "validation_error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "503": {"description": "db_timeout или busy_retry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "404": {"description": "not_found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Ошибка приложения и идентификатор запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+    put:
+      operationId: "academicSaveAttendance"
+      summary: "Отправить полную ведомость"
+      tags: ["Academic"]
+      description: "Ведущий преподаватель передаёт все редактируемые строки, UUID для каждой строки и прочитанную ревизию. Пустой состав допустим. Любой конфликт откатывает всю отправку."
+      parameters: [{"in": "path", "name": "id", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcademicBatch"}}}}
+      responses:
+        "200": {"description": "Отправить полную ведомость", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcademicSheet"}}}}
+        "401": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "403": {"description": "forbidden или незавершённый первый вход", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "422": {"description": "validation_error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "503": {"description": "db_timeout или busy_retry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "404": {"description": "not_found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "409": {"description": "attendance_revision_conflict, attendance_roster_conflict, attendance_locked, attendance_not_open, self_award, idempotency_conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "400": {"description": "bad_request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Ошибка приложения и идентификатор запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/lessons/{id}/attendance:
+    get:
+      operationId: "academicAdminReadAttendance"
+      summary: "Ведомость для административного исправления"
+      tags: ["Academic"]
+      description: "Активная роль admin. Позднее исправление выполняется отдельной операцией."
+      parameters: [{"in": "path", "name": "id", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}]
+      responses:
+        "200": {"description": "Ведомость для административного исправления", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcademicSheet"}}}}
+        "401": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "403": {"description": "forbidden или незавершённый первый вход", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "422": {"description": "validation_error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "503": {"description": "db_timeout или busy_retry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "404": {"description": "not_found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Ошибка приложения и идентификатор запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/lessons/{id}/attendance-corrections:
+    post:
+      operationId: "academicAdminCorrectAttendance"
+      summary: "Исправить отметку с причиной"
+      tags: ["Academic"]
+      description: "Роль admin. Историческая группа входит в состав занятия. Новое начисление требует явной положительной суммы, отмена возвращает исходную сумму."
+      parameters: [{"in": "path", "name": "id", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcademicCorrection"}}}}
+      responses:
+        "200": {"description": "Исправить отметку с причиной", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcademicSheet"}}}}
+        "401": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "403": {"description": "forbidden или незавершённый первый вход", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "422": {"description": "validation_error, student_not_in_lesson или amount_required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "503": {"description": "db_timeout или busy_retry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "404": {"description": "not_found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "409": {"description": "attendance_revision_conflict, self_award или idempotency_conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "400": {"description": "bad_request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Ошибка приложения и идентификатор запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /student/balance:
+    get:
+      operationId: "academicStudentBalance"
+      summary: "Получить свой учётный баланс, доступные баллы и задолженность"
+      tags: ["Academic"]
+      description: "Доступно владельцу записи students."
+      responses:
+        "200": {"description": "Получить свой учётный баланс, доступные баллы и задолженность", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcademicBalance"}}}}
+        "401": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "403": {"description": "forbidden или незавершённый первый вход", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "422": {"description": "validation_error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "503": {"description": "db_timeout или busy_retry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Ошибка приложения и идентификатор запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /student/movements:
+    get:
+      operationId: "academicStudentMovements"
+      summary: "Получить страницу истории баллов"
+      tags: ["Academic"]
+      description: "Только личные операции. Сначала свежие операции, затем по убыванию operation_id при одинаковом времени."
+      parameters: [{"in": "query", "name": "from", "required": false, "schema": {"type": "string", "format": "date"}, "description": "Первая включённая московская дата"}, {"in": "query", "name": "to", "required": false, "schema": {"type": "string", "format": "date"}, "description": "Последняя включённая московская дата"}, {"in": "query", "name": "kind", "required": false, "schema": {"type": "string", "enum": ["all", "attendance", "purchase", "orders"], "default": "all"}}, {"in": "query", "name": "page", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1}}, {"in": "query", "name": "page_size", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}]
+      responses:
+        "200": {"description": "Получить страницу истории баллов", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcademicMovements"}}}}
+        "401": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "403": {"description": "forbidden или незавершённый первый вход", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "422": {"description": "validation_error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "503": {"description": "db_timeout или busy_retry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Ошибка приложения и идентификатор запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /student/attendance:
+    get:
+      operationId: "academicStudentStatistics"
+      summary: "Посещаемость студента за период"
+      tags: ["Academic"]
+      description: "Только личные сохранённые отметки, по умолчанию за текущий семестр. percent=null при отсутствии отметок."
+      parameters: [{"in": "query", "name": "from", "required": false, "schema": {"type": "string", "format": "date"}, "description": "Первая включённая московская дата"}, {"in": "query", "name": "to", "required": false, "schema": {"type": "string", "format": "date"}, "description": "Последняя включённая московская дата"}]
+      responses:
+        "200": {"description": "Посещаемость студента за период", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcademicStatistics"}}}}
+        "401": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "403": {"description": "forbidden или незавершённый первый вход", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "422": {"description": "validation_error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "503": {"description": "db_timeout или busy_retry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Ошибка приложения и идентификатор запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+components:
+  schemas:
+    AcademicLesson:
+      type: object
+      required: ["id", "lesson_date", "slot_no", "starts_at", "ends_at", "subject_name", "kind", "room", "group_numbers", "attendance_submitted_at", "attendance_version", "can_edit"]
+      additionalProperties: false
+      properties:
+        id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        lesson_date: {"type": "string", "format": "date"}
+        slot_no: {"type": "integer", "minimum": 1}
+        starts_at: {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$"}
+        ends_at: {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$"}
+        subject_name: {"type": "string"}
+        kind: {"type": "string", "enum": ["lecture", "practice", "lab"]}
+        room: {"type": "string", "nullable": true}
+        group_numbers: {"type": "array", "items": {"type": "string"}}
+        attendance_submitted_at: {"type": "string", "format": "date-time", "nullable": true}
+        attendance_version: {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
+        can_edit: {"type": "boolean"}
+    AcademicLessons:
+      type: object
+      required: ["items"]
+      additionalProperties: false
+      properties:
+        items: {"type": "array", "items": {"$ref": "#/components/schemas/AcademicLesson"}}
+    AcademicRosterRow:
+      type: object
+      required: ["student_id", "group_id", "group_number", "full_name", "status", "is_new", "read_only"]
+      additionalProperties: false
+      properties:
+        student_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        group_id: {"type": "integer", "minimum": 1}
+        group_number: {"type": "string"}
+        full_name: {"type": "string"}
+        status: {"type": "string", "nullable": true, "enum": ["present", "absent", null]}
+        is_new: {"type": "boolean"}
+        read_only: {"type": "boolean"}
+    AcademicSheet:
+      type: object
+      required: ["lesson_id", "attendance_version", "attendance_submitted_at", "can_edit", "marks"]
+      additionalProperties: false
+      properties:
+        lesson_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        attendance_version: {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
+        attendance_submitted_at: {"type": "string", "format": "date-time", "nullable": true}
+        can_edit: {"type": "boolean"}
+        marks: {"type": "array", "items": {"$ref": "#/components/schemas/AcademicRosterRow"}}
+    AcademicMark:
+      type: object
+      required: ["student_id", "group_id", "status", "idempotency_key"]
+      additionalProperties: false
+      properties:
+        student_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        group_id: {"type": "integer", "minimum": 1}
+        status: {"type": "string", "enum": ["present", "absent"]}
+        idempotency_key: {"type": "string", "format": "uuid"}
+    AcademicBatch:
+      example:
+        expected_version: "0"
+        marks:
+          - student_id: "9007199254740993"
+            group_id: 7
+            status: present
+            idempotency_key: "26fbd2b6-d450-4b50-a32b-d6df70625976"
+      type: object
+      required: ["expected_version", "marks"]
+      additionalProperties: false
+      properties:
+        expected_version: {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
+        marks: {"type": "array", "items": {"$ref": "#/components/schemas/AcademicMark"}}
+    AcademicCorrection:
+      type: object
+      required: ["student_id", "group_id", "status", "idempotency_key", "expected_version", "reason"]
+      additionalProperties: false
+      properties:
+        student_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        group_id: {"type": "integer", "minimum": 1}
+        status: {"type": "string", "enum": ["present", "absent"]}
+        idempotency_key: {"type": "string", "format": "uuid"}
+        expected_version: {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
+        amount: {"type": "string", "pattern": "^[1-9][0-9]*$", "description": "Положительная сумма обязательна для нового начисления"}
+        reason: {"type": "string", "minLength": 1, "maxLength": 300, "description": "Причина без ФИО, адресов и переводов строк"}
+    AcademicBalance:
+      example:
+        balance: "-8"
+        available: "0"
+        debt: "8"
+        updated_at: "2026-12-07T10:00:00+03:00"
+        checked_at: null
+      type: object
+      required: ["balance", "available", "debt", "updated_at", "checked_at"]
+      additionalProperties: false
+      properties:
+        balance: {"type": "string", "pattern": "^-?(0|[1-9][0-9]*)$"}
+        available: {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
+        debt: {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
+        updated_at: {"type": "string", "format": "date-time"}
+        checked_at: {"type": "string", "format": "date-time", "nullable": true}
+    AcademicMovement:
+      type: object
+      required: ["operation_id", "type", "amount", "created_at", "attendance_id", "order_id", "original_operation_id", "compensation_operation_id", "description", "compensation_reason"]
+      additionalProperties: false
+      properties:
+        operation_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        type: {"type": "string", "enum": ["attendance_award", "attendance_reversal", "order_purchase", "order_cancel", "order_refund"]}
+        amount: {"type": "string", "pattern": "^-?(0|[1-9][0-9]*)$"}
+        created_at: {"type": "string", "format": "date-time"}
+        attendance_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        order_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        original_operation_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        compensation_operation_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
+        description: {"type": "string"}
+        compensation_reason: {"type": "string", "nullable": true}
+    AcademicMovements:
+      type: object
+      required: ["items", "total", "page", "page_size"]
+      additionalProperties: false
+      properties:
+        items: {"type": "array", "items": {"$ref": "#/components/schemas/AcademicMovement"}}
+        total: {"type": "integer", "minimum": 0}
+        page: {"type": "integer", "minimum": 1}
+        page_size: {"type": "integer", "minimum": 1, "maximum": 100}
+    AcademicStudentMark:
+      type: object
+      required: ["attendance_id", "lesson_date", "slot_no", "subject_name", "kind", "status", "points"]
+      additionalProperties: false
+      properties:
+        attendance_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        lesson_date: {"type": "string", "format": "date"}
+        slot_no: {"type": "integer", "minimum": 1}
+        subject_name: {"type": "string"}
+        kind: {"type": "string", "enum": ["lecture", "practice", "lab"]}
+        status: {"type": "string", "enum": ["present", "absent"]}
+        points: {"type": "string", "pattern": "^-?(0|[1-9][0-9]*)$"}
+    AcademicStatistics:
+      type: object
+      required: ["items", "total", "present", "percent", "from", "to"]
+      additionalProperties: false
+      properties:
+        items: {"type": "array", "items": {"$ref": "#/components/schemas/AcademicStudentMark"}}
+        total: {"type": "integer", "minimum": 0}
+        present: {"type": "integer", "minimum": 0}
+        percent: {"type": "number", "minimum": 0, "maximum": 100, "nullable": true}
+        from: {"type": "string", "format": "date"}
+        to: {"type": "string", "format": "date"}

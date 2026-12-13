@@ -1,0 +1,12 @@
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /build
+COPY ["Баллы МАИ котлин демо/gradle", "gradle/"]
+COPY ["Баллы МАИ котлин демо/gradlew", "Баллы МАИ котлин демо/build.gradle.kts", "Баллы МАИ котлин демо/settings.gradle.kts", "Баллы МАИ котлин демо/gradle.properties", "./"]
+COPY ["Баллы МАИ котлин демо/kotlin-js-store", "kotlin-js-store/"]
+RUN ./gradlew --no-daemon --max-workers=1 --no-watch-fs help
+COPY ["Баллы МАИ котлин демо/src", "src/"]
+RUN ./gradlew --no-daemon --max-workers=1 --no-watch-fs jvmTest wasmJsBrowserDistribution
+
+FROM caddy:2-alpine
+RUN apk --no-cache upgrade
+COPY --from=build /build/build/dist/wasmJs/productionExecutable/ /srv/

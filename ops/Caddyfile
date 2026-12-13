@@ -1,0 +1,54 @@
+(diagnostic_format) {
+	format filter {
+		wrap json
+		fields {
+			request>headers delete
+			request>uri delete
+			request>tls delete
+			resp_headers delete
+		}
+	}
+}
+
+{
+	local_certs
+	log default {
+		import diagnostic_format
+	}
+}
+
+{$BS_SITE_ADDRESS:localhost} {
+	log {
+		output file /data/access/access.log {
+			roll_interval 24h
+			roll_keep_for 336h
+		}
+		import diagnostic_format
+	}
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'"
+	}
+	redir /swagger /swagger/ 308
+	handle_path /swagger/* {
+		root * /srv/swagger
+		file_server
+	}
+	@backend path /api/* /readyz /healthz
+	handle @backend {
+		reverse_proxy api:8080
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+	handle_errors 502 503 504 {
+		header Content-Type "application/json; charset=utf-8"
+		header Cache-Control no-store
+		header X-Request-ID {http.request.uuid}
+		respond `{"error":{"code":"maintenance","message":"Система на обслуживании, попробуйте позже","details":null,"fields":[],"request_id":"{http.request.uuid}"}}` 503
+	}
+}

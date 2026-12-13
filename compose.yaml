@@ -1,0 +1,104 @@
+name: mai-points
+x-server: &server
+  image: mai-points-server:local
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+x-runtime: &runtime
+  TZ: Europe/Moscow
+  BS_ENV: demo
+  BS_DB_DSN: postgres://mai_app@db/mai_points?sslmode=disable
+  BS_DB_PASSWORD_FILE: /credentials/password
+  BS_OTP_SECRET_FILE: /credentials/otp
+  BS_LOG_HASH_KEY_FILE: /credentials/log_key
+  BS_S3_ENDPOINT: minio:9000
+  BS_S3_ACCESS_KEY: product-api
+  BS_S3_SECRET_KEY_FILE: /credentials/s3
+  BS_S3_BUCKET: products
+  BS_SMTP_ADDR: mailpit:1025
+  BS_SMTP_FROM: points@mai.demo
+  BS_PUBLIC_URL: ${BS_PUBLIC_URL:-https://localhost}
+  BS_LOG_DIR: /var/log/bs
+  BS_IMPORT_FILE: /var/lib/points/schedule.json
+  BS_DATASET: ${BS_DATASET:-empty}
+services:
+  secrets:
+    image: alpine:3.20
+    command: [sh, /ops/secrets.sh]
+    volumes: [./ops:/ops:ro, db-secrets:/secrets/db, api-secrets:/secrets/api, object-secrets:/secrets/objects]
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: {POSTGRES_PASSWORD_FILE: /run/credentials/root, TZ: Europe/Moscow}
+    volumes: [pgdata:/var/lib/postgresql/data, db-secrets:/run/credentials:ro]
+    depends_on: {secrets: {condition: service_completed_successfully}}
+    healthcheck: {test: [CMD, pg_isready, -U, postgres], interval: 2s, timeout: 2s, retries: 30}
+  cluster:
+    image: postgres:16-alpine
+    entrypoint: [sh, /ops/cluster.sh]
+    volumes: [./ops:/ops:ro, ./db/cluster.sql:/sql/cluster.sql:ro, db-secrets:/db-secrets:ro, api-secrets:/api-secrets:ro]
+    depends_on: {db: {condition: service_healthy}}
+  minio:
+    image: bitnamilegacy/minio:2025.5.24
+    restart: unless-stopped
+    entrypoint: [sh, /ops/minio.sh]
+    environment: {MINIO_ROOT_USER: local-root, MINIO_ROOT_PASSWORD_FILE: /credentials/root, TZ: Europe/Moscow}
+    volumes: [photos:/bitnami/minio/data, ./ops:/ops:ro, object-secrets:/credentials:ro]
+    depends_on: {secrets: {condition: service_completed_successfully}}
+  bucket:
+    image: bitnamilegacy/minio:2025.5.24
+    entrypoint: [sh, /ops/bucket.sh]
+    environment: {MC_CONFIG_DIR: /tmp/mc}
+    volumes: [./ops:/ops:ro, object-secrets:/credentials:ro]
+    depends_on: [minio]
+  mailpit:
+    image: axllent/mailpit:v1.26.2
+    restart: unless-stopped
+    ports: ["127.0.0.1:${BS_MAIL_PORT:-8025}:8025"]
+  migrate:
+    <<: *server
+    command: [init]
+    environment:
+      <<: *runtime
+      BS_MIGRATOR_DSN: postgres://mai_migrator@db/mai_points?sslmode=disable
+      BS_MIGRATOR_PASSWORD_FILE: /db-secrets/migrator
+      BS_OPERATOR_DSN: postgres://local_operator@db/mai_points?sslmode=disable
+      BS_OPERATOR_PASSWORD_FILE: /db-secrets/operator
+    volumes: [db-secrets:/db-secrets:ro, api-secrets:/credentials:ro, fixture:/var/lib/points]
+    depends_on: {cluster: {condition: service_completed_successfully}, bucket: {condition: service_completed_successfully}}
+  api:
+    <<: *server
+    command: [serve]
+    environment:
+      <<: *runtime
+      BS_MAINTENANCE: ${BS_MAINTENANCE:-false}
+    restart: unless-stopped
+    volumes: [api-secrets:/credentials:ro, fixture:/var/lib/points:ro, logs:/var/log/bs]
+    depends_on: {migrate: {condition: service_completed_successfully}}
+    healthcheck: {test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/readyz], interval: 5s, timeout: 2s, retries: 3}
+  worker:
+    <<: *server
+    command: [worker]
+    environment:
+      <<: *runtime
+      BS_WORKER_HEARTBEAT: /tmp/bs-worker-heartbeat
+    restart: unless-stopped
+    healthcheck: {test: [CMD-SHELL, "find /tmp/bs-worker-heartbeat -mmin -2 2>/dev/null | grep -q ."], interval: 30s, timeout: 2s, retries: 3}
+    volumes: [api-secrets:/credentials:ro, fixture:/var/lib/points:ro, logs:/var/log/bs]
+    depends_on: {migrate: {condition: service_completed_successfully}}
+  proxy:
+    build: ./frontend
+    restart: unless-stopped
+    ports: ["127.0.0.1:${BS_HTTP_PORT:-80}:80","127.0.0.1:${BS_HTTPS_PORT:-443}:443"]
+    environment: {BS_SITE_ADDRESS: "${BS_SITE_ADDRESS:-localhost}"}
+    volumes: [./ops/Caddyfile:/etc/caddy/Caddyfile:ro, ./ops/swagger:/srv/swagger:ro, ./backend/api/openapi.yaml:/srv/swagger/openapi.yaml:ro, tls:/data]
+    depends_on: {api: {condition: service_healthy}}
+volumes:
+  pgdata:
+  photos:
+  fixture:
+  logs:
+  tls:
+  db-secrets:
+  api-secrets:
+  object-secrets:

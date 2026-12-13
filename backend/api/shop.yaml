@@ -1,0 +1,191 @@
+paths:
+  /showcase:
+    get:
+      operationId: showcase
+      summary: Витрина текущего студента
+      tags: [Shop]
+      parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+      responses: {'200': {$ref: '#/components/responses/Products'}, default: {$ref: '#/components/responses/Error'}}
+  /shop/products:
+    get:
+      operationId: catalog
+      summary: Каталог сотрудника, включая снятые товары
+      tags: [Shop]
+      parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}]
+      responses: {'200': {$ref: '#/components/responses/Products'}, default: {$ref: '#/components/responses/Error'}}
+    post:
+      operationId: createProduct
+      tags: [Shop]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, price, stock, on_sale]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 100}
+                description: {type: string, maxLength: 2000}
+                stock: {type: integer, minimum: 0}
+                price: {$ref: '#/components/schemas/PositiveDecimal'}
+                on_sale: {type: boolean}
+                photo: {type: string, format: binary, description: JPEG/PNG до 5 МБ}
+      responses: {'201': {$ref: '#/components/responses/Product'}, default: {$ref: '#/components/responses/Error'}}
+  /shop/products/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    patch:
+      operationId: updateProduct
+      tags: [Shop]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string, maxLength: 100}
+                description: {type: string, maxLength: 2000}
+                stock: {type: integer, minimum: 0, description: Требуется expected_stock}
+                expected_stock: {type: integer, minimum: 0}
+                price: {$ref: '#/components/schemas/PositiveDecimal'}
+                on_sale: {type: boolean}
+      responses: {'200': {$ref: '#/components/responses/Product'}, '409': {description: stock_conflict}, default: {$ref: '#/components/responses/Error'}}
+  /shop/products/{id}/photo:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    put:
+      operationId: replacePhoto
+      tags: [Shop]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {type: object, required: [photo], properties: {photo: {type: string, format: binary}}}
+      responses: {'200': {$ref: '#/components/responses/Product'}, default: {$ref: '#/components/responses/Error'}}
+  /files/products/{name}:
+    get:
+      operationId: productPhoto
+      tags: [Shop]
+      security: []
+      parameters: [{in: path, name: name, required: true, schema: {type: string}}]
+      responses: {'200': {description: Фотография или заглушка}, '404': {description: Объект отсутствует}}
+  /student/orders:
+    get:
+      operationId: myOrders
+      tags: [Shop]
+      parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/PageSize'}, {in: query, name: status, schema: {$ref: '#/components/schemas/OrderStatus'}}]
+      responses:
+        '200':
+          description: Свои заказы по времени и ID по убыванию
+          content:
+            application/json:
+              schema: {type: object, properties: {page: {type: integer}, page_size: {type: integer}, items: {type: array, items: {$ref: '#/components/schemas/Order'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: purchase
+      tags: [Shop]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, expected_price, idempotency_key]
+              properties:
+                product_id: {$ref: '#/components/schemas/PositiveDecimal'}
+                expected_price: {$ref: '#/components/schemas/PositiveDecimal'}
+                idempotency_key: {type: string, format: uuid}
+      responses: {'201': {$ref: '#/components/responses/Order'}, '200': {$ref: '#/components/responses/Order'}, '409': {description: 'price_changed, idempotency_conflict, product_not_on_sale, out_of_stock, insufficient_points'}, default: {$ref: '#/components/responses/Error'}}
+  /student/orders/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      operationId: myOrder
+      tags: [Shop]
+      responses: {'200': {$ref: '#/components/responses/Order'}, default: {$ref: '#/components/responses/Error'}}
+  /student/orders/{id}/cancel:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      operationId: cancelOrder
+      tags: [Shop]
+      requestBody: {$ref: '#/components/requestBodies/ActionKey'}
+      responses: {'200': {$ref: '#/components/responses/Order'}, default: {$ref: '#/components/responses/Error'}}
+  /shop/orders/by-code/{code}:
+    get:
+      operationId: findOrder
+      tags: [Shop]
+      parameters: [{in: path, name: code, required: true, schema: {type: string, minLength: 6, maxLength: 6}}]
+      responses: {'200': {$ref: '#/components/responses/Order'}, default: {$ref: '#/components/responses/Error'}}
+  /shop/orders/{id}/issue:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      operationId: issueOrder
+      tags: [Shop]
+      responses: {'200': {$ref: '#/components/responses/Order'}, default: {$ref: '#/components/responses/Error'}}
+  /shop/orders/{id}/return:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      operationId: returnOrder
+      tags: [Shop]
+      requestBody: {$ref: '#/components/requestBodies/ActionKey'}
+      responses: {'200': {$ref: '#/components/responses/Order'}, default: {$ref: '#/components/responses/Error'}}
+components:
+  parameters:
+    ID: {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/PositiveDecimal'}}
+    Page: {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+    PageSize: {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+  schemas:
+    PositiveDecimal: {type: string, pattern: '^[1-9][0-9]*$'}
+    OrderStatus: {type: string, enum: [placed, issued, cancelled, returned]}
+    Product:
+      type: object
+      properties:
+        id: {$ref: '#/components/schemas/PositiveDecimal'}
+        name: {type: string}
+        description: {type: string}
+        price: {$ref: '#/components/schemas/PositiveDecimal'}
+        stock: {type: integer, minimum: 0}
+        on_sale: {type: boolean}
+        photo_url: {type: string}
+        can_afford: {type: boolean}
+        missing_points: {type: string}
+    Order:
+      type: object
+      properties:
+        id: {$ref: '#/components/schemas/PositiveDecimal'}
+        order_id: {$ref: '#/components/schemas/PositiveDecimal'}
+        operation_id: {$ref: '#/components/schemas/PositiveDecimal'}
+        product_id: {$ref: '#/components/schemas/PositiveDecimal'}
+        product_name: {type: string}
+        student_id: {$ref: '#/components/schemas/PositiveDecimal'}
+        student_name: {type: string}
+        group_number: {type: string}
+        purchase_price: {$ref: '#/components/schemas/PositiveDecimal'}
+        pickup_code: {type: string}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        revision: {type: integer}
+        created_at: {type: string, format: date-time}
+        issued_at: {type: string, format: date-time, nullable: true}
+        can_issue: {type: boolean, description: Доступно сотруднику в ответе магазина}
+        can_return: {type: boolean, description: Доступно сотруднику в ответе магазина}
+        return_deadline: {type: string, format: date-time, nullable: true}
+        events:
+          type: array
+          items: {type: object, properties: {status: {$ref: '#/components/schemas/OrderStatus'}, revision: {type: integer}, occurred_at: {type: string, format: date-time}}}
+  requestBodies:
+    ActionKey:
+      required: true
+      content:
+        application/json:
+          schema: {type: object, required: [idempotency_key], properties: {idempotency_key: {type: string, format: uuid}}}
+  responses:
+    Error:
+      description: Отказ с машинным кодом и идентификатором запроса
+      content:
+        application/json:
+          schema: {type: object, properties: {error: {type: object, properties: {code: {type: string}, message: {type: string}, details: {}, fields: {}, request_id: {type: string}}}}}
+    Product: {description: Карточка товара, content: {application/json: {schema: {$ref: '#/components/schemas/Product'}}}}
+    Order: {description: Заказ с событиями, content: {application/json: {schema: {$ref: '#/components/schemas/Order'}}}}
+    Products:
+      description: Страница товаров
+      content:
+        application/json:
+          schema: {type: object, properties: {page: {type: integer}, page_size: {type: integer}, items: {type: array, items: {$ref: '#/components/schemas/Product'}}}}

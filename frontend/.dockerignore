@@ -1,0 +1,7 @@
+**/build
+**/.gradle
+**/.kotlin
+**/node_modules
+**/dist
+**/docs
+**/.DS_Store

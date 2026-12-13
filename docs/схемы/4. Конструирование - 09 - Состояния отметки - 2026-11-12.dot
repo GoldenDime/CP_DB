@@ -1,0 +1,28 @@
+digraph attendance {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=20, labelloc=t, nodesep=0.9, ranksep=1.0, pad=0.5,
+    label="Состояния отметки посещения МВП 0 · v2.1\nОкно преподавателя определяется московским временем"];
+  node [fontname="DejaVu Sans", fontsize=13, shape=box, style="rounded,filled", fillcolor="#DEEFD7", color="#507441", margin="0.3,0.2"];
+  edge [fontname="DejaVu Sans", fontsize=11, color="#455362"];
+  start [shape=point,label="",fillcolor=black,color=black];
+  wait [label="Ожидает начала занятия\nзапрос → 409 attendance_not_open",fillcolor="#EEEEEE"];
+  subgraph cluster_open {
+    label="Окно преподавателя открыто · от начала занятия до полуночи";
+    color="#507441";style=rounded;
+    none [label="Не отмечен\nстроки посещения нет"];
+    present [label="Присутствовал\nодно начисление без компенсации"];
+    absent [label="Пропуск\nначислений без компенсации нет"];
+    none -> present [label="attendance.SubmitAttendance Go\nпосещение + attendance_award\nledger +текущая П-1"];
+    none -> absent [label="сохранить пропуск\nбез операции баллов"];
+    present -> absent [label="attendance_reversal → исходное начисление\nledger −полная исходная сумма\nбаланс может стать отрицательным"];
+    absent -> present [label="новая attendance_award\nledger +текущая П-1"];
+  }
+  locked [label="Окно преподавателя закрыто\nего запрос → 409 attendance_locked",fillcolor="#EEEEEE"];
+  admin [shape=note,label="Администратор вызывает attendance.CorrectAttendance Go.\nТа же схема начисления или полной компенсации.\nИсторическая группа, причина и ревизия обязательны.\nНовое начисление требует явно заданной суммы.",fillcolor="#F6F8FB",color="#8A99AA"];
+  rules [shape=note,label="Батч блокирует занятие и проверяет attendance_version.\nСтарая ревизия → HTTP 409 attendance_revision_conflict.\nПервая отправка, включая пустую, сохраняет attendance_submitted_at.\nУспешная отправка увеличивает ревизию, неизменённый статус не меняет баллы.\nОтметки, операции, ledger, баланс и аудит атомарны.",fillcolor="#F6F8FB",color="#8A99AA"];
+  start -> wait;
+  wait -> none [label="начало занятия"];
+  present -> locked [label="полночь",style=dashed];
+  absent -> locked [label="полночь",style=dashed];
+  none -> locked [label="полночь",style=dashed];
+  locked -> admin [label="позднее исправление"];
+}

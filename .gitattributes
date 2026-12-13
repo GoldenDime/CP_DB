@@ -1,0 +1,10 @@
+# Keep the frontend release checksums identical on Windows and Linux.
+/frontend/** text=auto eol=lf
+/frontend/**/*.bat text eol=crlf
+/frontend/**/*.cmd text eol=crlf
+
+# Compose runs these scripts in Linux containers.
+/ops/*.sh text eol=lf
+
+# Demo CSV files are loaded by COPY in Linux containers.
+/db/seed/demo/*.csv text eol=lf

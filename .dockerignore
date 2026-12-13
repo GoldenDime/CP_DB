@@ -1,0 +1,8 @@
+.git
+**/.gradle
+**/build
+frontend
+docs
+**/.DS_Store
+**/__pycache__
+.pytest_cache

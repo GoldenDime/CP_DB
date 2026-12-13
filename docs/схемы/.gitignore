@@ -1,0 +1,2 @@
+# SVG are intermediate files of generators; only PNG/PDF are kept
+/*.svg

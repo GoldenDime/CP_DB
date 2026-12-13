@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="850" viewBox="0 0 1200 850" role="img" aria-labelledby="title description">
+<title id="title">Рисунок 5.8 — Компоненты демонстрационного клиента</title><desc id="description">Веб-клиент Kotlin/Wasm содержит точку входа ComposeViewport, оболочку и экраны App.kt, интерфейс PointsRepository и мок-репозиторий с общими данными. Будущий серверный адаптер показан пунктиром и не реализован.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#6b7890"/></marker></defs>
+<rect width="1200" height="850" fill="#fff"/>
+<style>text{font-family:'Segoe UI',Arial,sans-serif;fill:#182230;font-size:16px}.title{font-size:24px;font-weight:500}.name{font-size:19px;font-weight:500}.note{font-size:14px;fill:#667085}.box{fill:#edf2ff;stroke:#c4d3f1}.link{stroke:#6b7890;stroke-width:1.5;fill:none;marker-end:url(#arrow)}</style>
+<text x="40" y="45" class="title">Компоненты клиента • Kotlin / Compose Multiplatform / WebAssembly</text>
+<rect x="30" y="75" width="1140" height="665" rx="18" fill="#f7f9fc" stroke="#9daac0" stroke-dasharray="6 5"/>
+<text x="55" y="108" class="note">Контейнер: веб-приложение в браузере. Все кабинеты используют один экземпляр мок-репозитория.</text>
+<rect x="75" y="140" width="310" height="95" rx="12" class="box"/><text x="230" y="173" text-anchor="middle" class="name">Main.kt / ComposeViewport</text><text x="230" y="202" text-anchor="middle" class="note">Запуск интерфейса в браузере</text>
+<rect x="455" y="140" width="310" height="95" rx="12" class="box"/><text x="610" y="173" text-anchor="middle" class="name">PointsApp / App.kt</text><text x="610" y="202" text-anchor="middle" class="note">Роли, навигация, состояние, сообщения</text>
+<rect x="835" y="140" width="290" height="95" rx="12" class="box"/><text x="980" y="173" text-anchor="middle" class="name">Тема и MerchArt</text><text x="980" y="202" text-anchor="middle" class="note">Общие компоненты и иллюстрации</text>
+<rect x="75" y="315" width="310" height="105" rx="12" class="box"/><text x="230" y="347" text-anchor="middle" class="name">Кабинет студента</text><text x="230" y="374" text-anchor="middle" class="note">Баллы, посещаемость, магазин, заказы</text><text x="230" y="399" text-anchor="middle" class="note">[Compose-функции App.kt]</text>
+<rect x="455" y="315" width="310" height="105" rx="12" class="box"/><text x="610" y="347" text-anchor="middle" class="name">Кабинет преподавателя</text><text x="610" y="374" text-anchor="middle" class="note">Расписание и отметка группы</text><text x="610" y="399" text-anchor="middle" class="note">[Compose-функции App.kt]</text>
+<rect x="835" y="315" width="290" height="105" rx="12" class="box"/><text x="980" y="347" text-anchor="middle" class="name">Кабинет магазина</text><text x="980" y="374" text-anchor="middle" class="note">Каталог, выдача и возврат</text><text x="980" y="399" text-anchor="middle" class="note">[Compose-функции App.kt]</text>
+<rect x="455" y="500" width="310" height="90" rx="12" class="box"/><text x="610" y="532" text-anchor="middle" class="name">PointsRepository</text><text x="610" y="561" text-anchor="middle" class="note">Интерфейс операций и состояния</text>
+<rect x="75" y="625" width="390" height="85" rx="12" fill="#e9f2ec" stroke="#c3d8cb"/><text x="270" y="655" text-anchor="middle" class="name">MockPointsRepository / AppData</text><text x="270" y="684" text-anchor="middle" class="note">Общие данные и проверка правил в памяти</text>
+<rect x="785" y="625" width="340" height="85" rx="12" fill="#fff" stroke="#a2adbf" stroke-dasharray="5 4"/><text x="955" y="655" text-anchor="middle" class="name">Будущий API-адаптер</text><text x="955" y="684" text-anchor="middle" class="note">Не реализован; точка подключения сервера</text>
+<path class="link" d="M385 188H455"/><path class="link" d="M765 188H835"/>
+<path class="link" d="M610 235V275H230V315"/><path class="link" d="M610 235V315"/><path class="link" d="M610 275H980V315"/>
+<path class="link" d="M230 420V460H610V500"/><path class="link" d="M610 420V500"/><path class="link" d="M980 420V460H610"/>
+<path class="link" d="M610 590V610H270V625"/><path class="link" stroke-dasharray="5 4" d="M610 610H955V625"/>
+<text x="55" y="785" class="note">Сплошные блоки реализованы. Пунктирный блок показывает будущую интеграцию, а не действующий сервер.</text>
+<text x="55" y="815" class="note">Состояние обновляется через Compose State; демонстрация не обращается к внешним сервисам.</text>
+</svg>
