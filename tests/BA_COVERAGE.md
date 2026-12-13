@@ -67,12 +67,12 @@ Go- и DB-тестами, повторно не реализовывались �
 | Правило / требование ТЗ | Тест | Механизм БД |
 |---|---|---|
 | БП-19 | `test_ledger_student_matches_operation_composite_fk`, `test_committed_operation_cannot_receive_new_ledger` | Составной FK ledger → operations(id, student_id), триггер `ledger_apply` |
-| БП-3 | `test_bp3_role_rights_are_fixed_reference_data` | У `mai_app` нет DML на `roles`, `CHECK (code IN …)` |
-| БП-6 | `test_bp6_points_require_student_record` | FK balances, operations, ledger → students |
+| БП-3 | `test_bp3_role_rights_are_fixed_reference_data` | У `mai_app` нет INSERT, UPDATE, DELETE, TRUNCATE на `roles`, `CHECK (code IN …)` |
+| БП-6 | `test_bp6_points_require_student_record` | FK balances, operations, ledger → students; движение ledger только по операции того же студента |
 | БП-8 | `test_unique_attendance`, `test_attendance_historical_group_fk` | UNIQUE(lesson_id, student_id), составной FK attendances → lesson_groups |
 | БП-11, БП-12 | `test_product_constraints`, `test_bp12_failed_purchase_leaves_no_trace`, `test_bp12_concurrency_demo_shows_anomaly_and_its_prevention` | `CHECK (stock >= 0)`, атомарность транзакции вместе с аудитом, `SELECT … FOR UPDATE`, 40001 |
 | БП-13 | `test_bp13_pickup_code_is_unique_and_unambiguous` | UNIQUE и CHECK формата `pickup_code` |
-| БП-15, БП-17 | `test_bp15_bp17_order_event_happens_once`, `test_order_creation_time_and_revision_projection` | UNIQUE(order_id, event_type), UNIQUE(order_id, revision), одна покупка на заказ |
+| БП-15, БП-17 | `test_bp15_bp17_order_event_happens_once`, `test_order_creation_time_and_revision_projection` | UNIQUE(order_id, event_type), UNIQUE(order_id, revision), одна покупка на заказ, одна компенсация (отмена или возврат) на покупку. Атомарность возврата баллов и остатка — в API-тесте BA-ORD-02 |
 | БП-21 | `test_bp21_audit_records_operation_type`, `test_audit_action_must_match_stored_values`, `test_audit_filters_personal_values_and_records_changed_fields`, `test_audit_failure_rolls_back_business_dml` | Триггер `audit_row`, столбец `action` из TG_OP с CHECK, неизменяемость журнала |
 | БП-22 | `test_one_compensation_per_original`, `test_bp22_compensation_must_reference_original`, `test_signed_balance_supports_full_compensation` | UNIQUE original_operation_id, CHECK основания операции, отрицательный баланс |
 | БП-23 | `test_ledger_projection_commits_and_rolls_back_with_posting`, `test_concurrent_postings_keep_projection_equal_to_ledger` | Проекция `balances` через `ledger_apply` |

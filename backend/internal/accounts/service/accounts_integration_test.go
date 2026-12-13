@@ -3,8 +3,8 @@ package service_test
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -664,7 +664,9 @@ func TestAdminReportsMaterializedRefreshAndAuditAction(t *testing.T) {
 			t.Fatal(err)
 		}
 		filtered := monthly
-		fmt.Sscan(first.GroupID, &filtered.GroupID)
+		if _, err := fmt.Sscan(first.GroupID, &filtered.GroupID); err != nil || filtered.GroupID == 0 {
+			t.Fatalf("group id %q: %v", first.GroupID, err)
+		}
 		only, err := f.admin.Report(ctx, f.adminID, adminsvc.ReportAttendanceMonthly, filtered)
 		if err != nil || len(only) == 0 {
 			t.Fatal("group filter", err, len(only))

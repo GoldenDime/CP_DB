@@ -1223,10 +1223,11 @@ def test_reports_matview_refresh_and_audit_action_filter(api):
     assert monthly and all(moment(row["refreshed_at"]) == refreshed for row in monthly)
     rates = [row["rate_pct"] for row in monthly]
     assert rates == sorted(rates, reverse=True)
-    if len(monthly) >= 2:
-        page = api("GET", "/admin/reports/attendance-monthly?" + period + "&sort=rate_pct&order=desc&page=2&page_size=1",
-                   token=admin)
-        assert page["page"] == 2 and page["items"] == [monthly[1]]
+    # Демо-набор даёт несколько групп за год, значит строк минимум две.
+    assert len(monthly) >= 2, monthly
+    page = api("GET", "/admin/reports/attendance-monthly?" + period + "&sort=rate_pct&order=desc&page=2&page_size=1",
+               token=admin)
+    assert page["page"] == 2 and page["items"] == [monthly[1]]
     api("GET", "/admin/reports/attendance-monthly?sort=student_name", token=admin, status=422)
 
     updates = api("GET", "/admin/audit?action=UPDATE&page_size=20", token=admin)["items"]
