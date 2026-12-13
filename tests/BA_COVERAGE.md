@@ -60,7 +60,27 @@ Go- и DB-тестами, повторно не реализовывались �
 | BA-E2E-02 | `tests/test_demo_api.py::test_ba_shop_02_purchase_at_exact_balance_and_full_issue`; `tests/test_demo_api.py::test_k4_purchase_issue_return` | Витрина → покупка → списание баллов и остатка → поиск по коду → сверка владельца → выдача → история заказа. |
 | BA-E2E-03 | `tests/test_demo_api.py::test_bp10_bp11_bp12_bp15_bp17_purchase_cancel_refunds_once`; `tests/test_demo_api.py::test_k4_purchase_issue_return`; `TestBP12ConcurrentPurchaseAndReturn` | Оформление заказа → отмена до выдачи или возврат после выдачи → восстановление баланса и остатка → сохранение истории; повторные несовместимые действия не выполняются. |
 
-## 6. Команды запуска
+## 6. Гарантии на уровне PostgreSQL
+
+Правила, которые обеспечивает сама СУБД (ограничения, права, триггеры), проверяются в `db/tests/test_db_rules.py` отдельно от Go и API: запрещённая запись должна падать с конкретным SQLSTATE и именем ограничения.
+
+| Правило / требование ТЗ | Тест | Механизм БД |
+|---|---|---|
+| БП-19 | `test_ledger_student_matches_operation_composite_fk`, `test_committed_operation_cannot_receive_new_ledger` | Составной FK ledger → operations(id, student_id), триггер `ledger_apply` |
+| БП-3 | `test_bp3_role_rights_are_fixed_reference_data` | У `mai_app` нет DML на `roles`, `CHECK (code IN …)` |
+| БП-6 | `test_bp6_points_require_student_record` | FK balances, operations, ledger → students |
+| БП-8 | `test_unique_attendance`, `test_attendance_historical_group_fk` | UNIQUE(lesson_id, student_id), составной FK attendances → lesson_groups |
+| БП-11, БП-12 | `test_product_constraints`, `test_bp12_failed_purchase_leaves_no_trace`, `test_bp12_concurrency_demo_shows_anomaly_and_its_prevention` | `CHECK (stock >= 0)`, атомарность транзакции вместе с аудитом, `SELECT … FOR UPDATE`, 40001 |
+| БП-13 | `test_bp13_pickup_code_is_unique_and_unambiguous` | UNIQUE и CHECK формата `pickup_code` |
+| БП-15, БП-17 | `test_bp15_bp17_order_event_happens_once`, `test_order_creation_time_and_revision_projection` | UNIQUE(order_id, event_type), UNIQUE(order_id, revision), одна покупка на заказ |
+| БП-21 | `test_bp21_audit_records_operation_type`, `test_audit_action_must_match_stored_values`, `test_audit_filters_personal_values_and_records_changed_fields`, `test_audit_failure_rolls_back_business_dml` | Триггер `audit_row`, столбец `action` из TG_OP с CHECK, неизменяемость журнала |
+| БП-22 | `test_one_compensation_per_original`, `test_bp22_compensation_must_reference_original`, `test_signed_balance_supports_full_compensation` | UNIQUE original_operation_id, CHECK основания операции, отрицательный баланс |
+| БП-23 | `test_ledger_projection_commits_and_rolls_back_with_posting`, `test_concurrent_postings_keep_projection_equal_to_ledger` | Проекция `balances` через `ledger_apply` |
+| ТЗ 3: MATERIALIZED VIEW с обновлением | `test_attendance_matview_refreshes_by_function` | `mv_attendance_by_group_month`, `refresh_attendance_by_group_month()` (SECURITY DEFINER, CONCURRENTLY) |
+| ТЗ 3, 8: отчёты на контрольных данных | `db/tests/reports_check.py`, `tests/load/report-fixture.sql` | Отчёты 01–04 и `semester_report` сверяются построчно |
+| ТЗ 7: отчёты, фильтр, сортировка, пагинация в API | `TestAdminReportsMaterializedRefreshAndAuditAction`, `tests/test_demo_api.py::test_reports_matview_refresh_and_audit_action_filter` | Чтение матпредставления и функций отчётов ролью `mai_app` |
+
+## 7. Команды запуска
 
 ```bash
 # Python API- и Compose-проверки
