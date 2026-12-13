@@ -95,16 +95,17 @@ func (t transaction) List(ctx context.Context, kind string, f d.Filter) (d.Rows,
 	case "audit":
 		const selectAuditLogQuery = `
 			SELECT
-			    jsonb_build_object('id', id::text, 'table_name', table_name, 'record_id', record_id, 'old_value', old_value, 'new_value', new_value, 'user_id', user_id::text, 'db_user', db_user, 'changed_at', changed_at)
+			    jsonb_build_object('id', id::text, 'table_name', table_name, 'record_id', record_id, 'action', action, 'old_value', old_value, 'new_value', new_value, 'user_id', user_id::text, 'db_user', db_user, 'changed_at', changed_at)
 			FROM audit_log
 			WHERE ($3 = '' OR table_name=$3) AND ($4=''
 			    OR record_id = $4)
+			    AND ($5 = '' OR action = $5)
 			ORDER BY changed_at DESC,
 			    id DESC
 			LIMIT $1 OFFSET $2
 		`
 		sql = selectAuditLogQuery
-		args = []any{f.Limit, f.Offset, f.Table, f.Record}
+		args = []any{f.Limit, f.Offset, f.Table, f.Record, f.Action}
 	case "time-slots":
 		const selectTimeSlotsQuery = `
 			SELECT

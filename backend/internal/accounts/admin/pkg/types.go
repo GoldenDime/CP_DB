@@ -1,6 +1,9 @@
 package admin
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 type Target struct {
 	ID                       int64
@@ -38,7 +41,18 @@ type Provisioned struct {
 	Password  string `json:"temporary_password,omitempty"`
 }
 type Filter struct {
-	Search, Table, Record string
-	Offset, Limit         int
+	Search, Table, Record, Action string
+	Offset, Limit                 int
+}
+
+// ReportQuery holds the parameters of an analytical report.
+// The period is [From, To): From is included, To is not.
+type ReportQuery struct {
+	From, To      time.Time
+	GroupID       int
+	MinMarks      int
+	Sort          string
+	Desc          bool
+	Offset, Limit int
 }
 type Rows []json.RawMessage

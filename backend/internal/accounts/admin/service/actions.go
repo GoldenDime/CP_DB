@@ -42,7 +42,8 @@ func (s *Service) write(ctx context.Context, actor int64, reason string, fn func
 	})
 }
 func (s *Service) List(ctx context.Context, actor int64, kind string, f d.Filter) (d.Rows, error) {
-	if f.Limit < 1 || f.Limit > 100 || f.Offset < 0 || len(f.Search) > 255 || len(f.Table) > 63 || len(f.Record) > 100 {
+	if f.Limit < 1 || f.Limit > 100 || f.Offset < 0 || len(f.Search) > 255 || len(f.Table) > 63 || len(f.Record) > 100 ||
+		(f.Action != "" && f.Action != "INSERT" && f.Action != "UPDATE" && f.Action != "DELETE") {
 		return nil, a.Invalid("filter")
 	}
 	var rows d.Rows

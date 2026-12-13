@@ -14,7 +14,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-const schemaVersion = 8
+const schemaVersion = 9
 
 var errSchema = errors.New("schema version mismatch")
 

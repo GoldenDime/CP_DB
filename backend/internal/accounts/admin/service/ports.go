@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"time"
+
 	d "github.com/goldendime/it_project/backend/internal/accounts/admin/pkg"
 )
 
@@ -27,6 +29,8 @@ type Tx interface {
 	LockSlot(context.Context, int) (bool, error)
 	SlotUsed(context.Context, int) (bool, error)
 	SaveSlot(context.Context, d.Slot, bool) error
+	Report(context.Context, string, d.ReportQuery) (d.Rows, error)
+	RefreshAttendance(context.Context) (time.Time, error)
 }
 type Repo interface {
 	Within(context.Context, int64, string, func(Tx) error) error

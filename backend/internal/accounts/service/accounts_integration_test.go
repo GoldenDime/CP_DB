@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -586,4 +587,66 @@ func TestFT2BP18LoginRateLimitsAndPurposeSeparation(t *testing.T) {
 	assertCode(t, err, "session_expired")
 	_, err = f.account.Authenticate(ctx, "not a session")
 	assertCode(t, err, "unauthenticated")
+}
+
+func TestAdminReportsMaterializedRefreshAndAuditAction(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	period := admin.ReportQuery{From: today.AddDate(0, -2, 0), To: today.AddDate(0, 0, 1), Limit: 50}
+
+	rows, err := f.admin.Report(ctx, f.adminID, adminsvc.ReportSemester, period)
+	if err != nil || len(rows) != 1 || !strings.Contains(string(rows[0]), `"attendance_pct"`) {
+		t.Fatal("semester", err, len(rows))
+	}
+	ranking := period
+	ranking.MinMarks = 1
+	if _, err = f.admin.Report(ctx, f.adminID, adminsvc.ReportGroupRanking, ranking); err != nil {
+		t.Fatal("ranking", err)
+	}
+
+	at, err := f.admin.RefreshAttendance(ctx, f.adminID)
+	if err != nil || at.IsZero() {
+		t.Fatal("refresh", err, at)
+	}
+	monthly := period
+	monthly.Sort, monthly.Desc = "rate_pct", true
+	rows, err = f.admin.Report(ctx, f.adminID, adminsvc.ReportAttendanceMonthly, monthly)
+	if err != nil {
+		t.Fatal("monthly", err)
+	}
+	previous := 101.0
+	for _, row := range rows {
+		var item struct {
+			Rate float64 `json:"rate_pct"`
+		}
+		if err := json.Unmarshal(row, &item); err != nil {
+			t.Fatal(err)
+		}
+		if item.Rate > previous {
+			t.Fatalf("monthly report is not sorted by rate_pct desc: %s", row)
+		}
+		previous = item.Rate
+	}
+
+	bad := period
+	bad.To = bad.From
+	_, err = f.admin.Report(ctx, f.adminID, adminsvc.ReportSemester, bad)
+	assertCode(t, err, "validation_failed")
+	bad = period
+	bad.Sort = "student_name"
+	_, err = f.admin.Report(ctx, f.adminID, adminsvc.ReportAttendanceMonthly, bad)
+	assertCode(t, err, "validation_failed")
+
+	rows, err = f.admin.List(ctx, f.adminID, "audit", admin.Filter{Action: "INSERT", Limit: 20})
+	if err != nil || len(rows) == 0 {
+		t.Fatal("audit", err, len(rows))
+	}
+	for _, row := range rows {
+		if !strings.Contains(string(row), `"action": "INSERT"`) && !strings.Contains(string(row), `"action":"INSERT"`) {
+			t.Fatalf("audit filter returned %s", row)
+		}
+	}
+	_, err = f.admin.List(ctx, f.adminID, "audit", admin.Filter{Action: "TRUNCATE", Limit: 20})
+	assertCode(t, err, "validation_failed")
 }

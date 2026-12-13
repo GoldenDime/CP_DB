@@ -32,7 +32,7 @@ func Map(err error) error {
 				return a.Fail(409, "email_taken")
 			}
 			return a.Fail(409, "conflict")
-		case "23503", "23514", "22001", "22007", "22008", "22P02":
+		case "23503", "23514", "22001", "22007", "22008", "22P02", "22023":
 			return a.Fail(422, "validation_failed")
 		case "40P01", "40001", "55P03":
 			return a.Fail(503, "busy_retry")

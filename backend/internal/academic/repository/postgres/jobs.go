@@ -61,6 +61,15 @@ func (r *Repository) DropExpiredSessions(ctx context.Context) error {
 	_, err := r.Pool.Exec(ctx, query)
 	return err
 }
+// RefreshReports recomputes the materialized monthly attendance summary.
+func (r *Repository) RefreshReports(ctx context.Context) error {
+	const query = `
+		SELECT
+		    refresh_attendance_by_group_month()
+	`
+	_, err := r.Pool.Exec(ctx, query)
+	return err
+}
 func (r *Repository) NextStudents(ctx context.Context, after int64, limit int) ([]int64, error) {
 	const query = `
 		SELECT student_id

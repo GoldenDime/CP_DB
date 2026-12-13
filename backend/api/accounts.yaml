@@ -174,7 +174,7 @@ paths:
       operationId: "adminListAudit"
       summary: "Журнал изменений"
       tags: ["Admin"]
-      parameters: [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1}}, {"name": "page_size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}, {"name": "table_name", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 63}}, {"name": "record_id", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 100}}]
+      parameters: [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1}}, {"name": "page_size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}, {"name": "table_name", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 63}}, {"name": "record_id", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 100}}, {"name": "action", "in": "query", "required": false, "description": "Тип операции", "schema": {"type": "string", "enum": ["INSERT", "UPDATE", "DELETE"]}}]
       responses:
         "200": {"description": "Журнал изменений", "content": {"application/json": {"schema": {"type": "object", "required": ["items", "page", "page_size"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AcctAudit"}}, "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 100}}, "additionalProperties": false}}}}
         "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
@@ -292,6 +292,46 @@ paths:
         "200": {"description": "Изменить ещё не использованный слот", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctSlot"}}}}
         "409": {"description": "slot_in_use", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
         "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/reports/semester:
+    get:
+      operationId: "adminReportSemester"
+      summary: "Показатели семестра (функция semester_report)"
+      tags: ["Admin"]
+      parameters: [{"name": "starts_on", "in": "query", "required": true, "description": "Начало периода, включительно", "schema": {"type": "string", "format": "date"}}, {"name": "ends_on", "in": "query", "required": true, "description": "Конец периода, не включительно", "schema": {"type": "string", "format": "date"}}, {"name": "group_id", "in": "query", "required": false, "description": "Только одна группа", "schema": {"type": "integer", "minimum": 1}}]
+      responses:
+        "200": {"description": "Показатели семестра", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctSemesterReport"}}}}
+        "422": {"description": "validation_failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/reports/group-ranking:
+    get:
+      operationId: "adminReportGroupRanking"
+      summary: "Рейтинг групп по посещаемости за период"
+      description: "Без дат берётся последний год. Группы с числом отметок меньше min_marks в рейтинг не входят."
+      tags: ["Admin"]
+      parameters: [{"name": "starts_on", "in": "query", "required": false, "description": "Начало периода, включительно", "schema": {"type": "string", "format": "date"}}, {"name": "ends_on", "in": "query", "required": false, "description": "Конец периода, не включительно", "schema": {"type": "string", "format": "date"}}, {"name": "min_marks", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100000, "default": 20}}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1}}, {"name": "page_size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}]
+      responses:
+        "200": {"description": "Рейтинг групп", "content": {"application/json": {"schema": {"type": "object", "required": ["items", "page", "page_size"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AcctGroupRank"}}, "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 100}}, "additionalProperties": false}}}}
+        "422": {"description": "validation_failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/reports/attendance-monthly:
+    get:
+      operationId: "adminReportAttendanceMonthly"
+      summary: "Посещаемость групп по месяцам (материализованное представление)"
+      description: "Данные актуальны на момент refreshed_at. Без дат берётся последний год."
+      tags: ["Admin"]
+      parameters: [{"name": "starts_on", "in": "query", "required": false, "description": "Начало периода, включительно", "schema": {"type": "string", "format": "date"}}, {"name": "ends_on", "in": "query", "required": false, "description": "Конец периода, не включительно", "schema": {"type": "string", "format": "date"}}, {"name": "group_id", "in": "query", "required": false, "description": "Только одна группа", "schema": {"type": "integer", "minimum": 1}}, {"name": "sort", "in": "query", "required": false, "schema": {"type": "string", "enum": ["month", "rate_pct", "group_number"], "default": "month"}}, {"name": "order", "in": "query", "required": false, "schema": {"type": "string", "enum": ["asc", "desc"], "default": "asc"}}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1}}, {"name": "page_size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}]
+      responses:
+        "200": {"description": "Посещаемость по месяцам", "content": {"application/json": {"schema": {"type": "object", "required": ["items", "page", "page_size"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AcctAttendanceMonth"}}, "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 100}}, "additionalProperties": false}}}}
+        "422": {"description": "validation_failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
+  /admin/reports/attendance-monthly/refresh:
+    post:
+      operationId: "adminRefreshAttendanceMonthly"
+      summary: "Пересчитать материализованное представление посещаемости"
+      tags: ["Admin"]
+      responses:
+        "200": {"description": "Время пересчёта", "content": {"application/json": {"schema": {"type": "object", "required": ["refreshed_at"], "properties": {"refreshed_at": {"type": "string", "format": "date-time"}}, "additionalProperties": false}}}}
+        "default": {"description": "Отказ с кодом и идентификатором запроса", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AcctError"}}}}
 components:
   schemas:
     AcctConsent:
@@ -393,16 +433,57 @@ components:
       additionalProperties: false
     AcctAudit:
       type: "object"
-      required: ["id", "table_name", "record_id", "old_value", "new_value", "user_id", "db_user", "changed_at"]
+      required: ["id", "table_name", "record_id", "action", "old_value", "new_value", "user_id", "db_user", "changed_at"]
       properties:
         id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
         table_name: {"type": "string"}
         record_id: {"type": "string"}
+        action: {"type": "string", "enum": ["INSERT", "UPDATE", "DELETE"]}
         old_value: {"type": "object", "nullable": true}
         new_value: {"type": "object", "nullable": true}
         user_id: {"type": "string", "pattern": "^[1-9][0-9]*$", "nullable": true}
         db_user: {"type": "string"}
         changed_at: {"type": "string", "format": "date-time"}
+      additionalProperties: false
+    AcctSemesterReport:
+      type: "object"
+      required: ["eligible", "buyers", "buyers_pct", "marks", "present", "attendance_pct", "attendance_gain_pp"]
+      properties:
+        eligible: {"type": "integer"}
+        buyers: {"type": "integer"}
+        buyers_pct: {"type": "number", "nullable": true}
+        marks: {"type": "integer"}
+        present: {"type": "integer"}
+        attendance_pct: {"type": "number", "nullable": true}
+        attendance_gain_pp: {"type": "number", "nullable": true}
+      additionalProperties: false
+    AcctGroupRank:
+      type: "object"
+      required: ["place", "place_in_course", "group_id", "group_number", "course", "marks", "present", "rate_pct", "vs_average_pp"]
+      properties:
+        place: {"type": "integer"}
+        place_in_course: {"type": "integer"}
+        group_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        group_number: {"type": "string"}
+        course: {"type": "integer"}
+        marks: {"type": "integer"}
+        present: {"type": "integer"}
+        rate_pct: {"type": "number"}
+        vs_average_pp: {"type": "number"}
+      additionalProperties: false
+    AcctAttendanceMonth:
+      type: "object"
+      required: ["group_id", "group_number", "course", "month", "marks", "present", "absent", "rate_pct", "refreshed_at"]
+      properties:
+        group_id: {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        group_number: {"type": "string"}
+        course: {"type": "integer"}
+        month: {"type": "string", "format": "date"}
+        marks: {"type": "integer"}
+        present: {"type": "integer"}
+        absent: {"type": "integer"}
+        rate_pct: {"type": "number"}
+        refreshed_at: {"type": "string", "format": "date-time"}
       additionalProperties: false
     AcctSlot:
       type: "object"

@@ -12,6 +12,7 @@ import (
 type JobsStore interface {
 	WorkerLease(context.Context, func(context.Context) error) error
 	DropExpiredSessions(context.Context) error
+	RefreshReports(context.Context) error
 	NextStudents(context.Context, int64, int) ([]int64, error)
 	CheckBalance(context.Context, int64) (bool, error)
 }
@@ -95,7 +96,13 @@ func (j Jobs) Run(ctx context.Context) error {
 			}()
 		}
 		runImport := func(ctx context.Context) error { _, err := j.Importer.Run(ctx, j.File); return err }
-		runCheck := func(ctx context.Context) error { _, err := j.Reconcile(ctx); return err }
+		// The hourly check also refreshes the materialized report data.
+		runCheck := func(ctx context.Context) error {
+			if _, err := j.Reconcile(ctx); err != nil {
+				return err
+			}
+			return j.Store.RefreshReports(ctx)
+		}
 		start("import", runImport)
 		im := time.NewTimer(nextImport())
 		defer im.Stop()

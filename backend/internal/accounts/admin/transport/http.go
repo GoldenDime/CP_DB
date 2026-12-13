@@ -3,6 +3,7 @@ package transport
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	d "github.com/goldendime/it_project/backend/internal/accounts/admin/pkg"
@@ -55,10 +56,33 @@ func (s Handler) Register(r chi.Router) {
 			if page > 10000000 || limit > 100 {
 				return nil, a.Invalid("page")
 			}
-			res, err := s.Svc.List(r.Context(), web.UserID(r), kind, d.Filter{Search: q.Get("q"), Table: q.Get("table_name"), Record: q.Get("record_id"), Offset: (page - 1) * limit, Limit: limit})
+			res, err := s.Svc.List(r.Context(), web.UserID(r), kind, d.Filter{Search: q.Get("q"), Table: q.Get("table_name"), Record: q.Get("record_id"), Action: q.Get("action"), Offset: (page - 1) * limit, Limit: limit})
 			return map[string]any{"items": res, "page": page, "page_size": limit}, err
 		}))
 	}
+	for _, name := range []string{service.ReportSemester, service.ReportGroupRanking, service.ReportAttendanceMonthly} {
+		r.Get("/admin/reports/"+name, register(200, func(r *http.Request) (any, error) {
+			q, page, err := reportQuery(r, name)
+			if err != nil {
+				return nil, err
+			}
+			res, err := s.Svc.Report(r.Context(), web.UserID(r), name, q)
+			if err != nil {
+				return nil, err
+			}
+			if name == service.ReportSemester {
+				if len(res) != 1 {
+					return nil, a.ErrMissing
+				}
+				return res[0], nil
+			}
+			return map[string]any{"items": res, "page": page, "page_size": q.Limit}, nil
+		}))
+	}
+	r.Post("/admin/reports/attendance-monthly/refresh", register(200, func(r *http.Request) (any, error) {
+		at, err := s.Svc.RefreshAttendance(r.Context(), web.UserID(r))
+		return map[string]any{"refreshed_at": at}, err
+	}))
 	r.Post("/admin/teachers", register(201, func(r *http.Request) (any, error) {
 		in, err := h.Body[d.NewTeacher](r)
 		if err != nil {
@@ -153,4 +177,68 @@ func (s Handler) Register(r chi.Router) {
 		in.Number = int(id)
 		return in, s.Svc.Slot(r.Context(), actor, in, false)
 	})))
+}
+
+// reportQuery reads report parameters. Without dates the semester report is rejected,
+// the other reports cover the last year.
+func reportQuery(r *http.Request, name string) (d.ReportQuery, int, error) {
+	v := r.URL.Query()
+	q := d.ReportQuery{Sort: v.Get("sort")}
+	date := func(param string, fallback time.Time) (time.Time, error) {
+		raw := v.Get(param)
+		if raw == "" {
+			return fallback, nil
+		}
+		t, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			return time.Time{}, a.Invalid(param)
+		}
+		return t, nil
+	}
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	var from, to time.Time
+	if name != service.ReportSemester {
+		from, to = today.AddDate(-1, 0, 0), today.AddDate(0, 0, 1)
+	}
+	var err error
+	if q.From, err = date("starts_on", from); err != nil {
+		return q, 0, err
+	}
+	if q.To, err = date("ends_on", to); err != nil {
+		return q, 0, err
+	}
+	switch v.Get("order") {
+	case "", "asc":
+	case "desc":
+		q.Desc = true
+	default:
+		return q, 0, a.Invalid("order")
+	}
+	if q.GroupID, err = h.OptionalInt(r, "group_id"); err != nil {
+		return q, 0, err
+	}
+	if q.MinMarks, err = h.OptionalInt(r, "min_marks"); err != nil {
+		return q, 0, err
+	}
+	if v.Get("min_marks") == "" {
+		q.MinMarks = 20
+	}
+	page, err := h.OptionalInt(r, "page")
+	if err != nil {
+		return q, 0, err
+	}
+	if q.Limit, err = h.OptionalInt(r, "page_size"); err != nil {
+		return q, 0, err
+	}
+	if page == 0 {
+		page = 1
+	}
+	if q.Limit == 0 {
+		q.Limit = 50
+	}
+	if page > 10000000 {
+		return q, 0, a.Invalid("page")
+	}
+	q.Offset = (page - 1) * q.Limit
+	return q, page, nil
 }
