@@ -1,0 +1,129 @@
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-tests:
+    name: Go tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Run Go tests
+        working-directory: backend
+        run: go test -race ./...
+
+  database-tests:
+    name: PostgreSQL tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r db/tests/requirements.txt
+
+      - name: Run database tests
+        run: python db/tests/run.py
+
+  integration-tests:
+    name: Go integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Shop tests
+        run: tests/run-shop.sh
+
+      - name: Academic tests
+        run: tests/run-academic.sh
+
+  api-tests:
+    name: API E2E tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: python -m pip install -r tests/requirements.txt
+
+      - name: Start demo environment
+        env:
+          BS_DATASET: demo
+          BS_HTTP_PORT: "8081"
+          BS_HTTPS_PORT: "8443"
+          BS_SITE_ADDRESS: localhost
+          BS_PUBLIC_URL: https://localhost:8443
+          BS_MAIL_PORT: "8025"
+        run: |
+          docker compose -p mai-loyalty-e2e up -d --build --wait --wait-timeout 300
+
+      - name: Get test certificate
+        run: |
+          docker compose -p mai-loyalty-e2e exec -T proxy \
+            cat /data/caddy/pki/authorities/local/root.crt \
+            > "$RUNNER_TEMP/mai-e2e-root.crt"
+
+      - name: Get demo password
+        run: |
+          docker compose -p mai-loyalty-e2e run --rm --no-deps \
+            --entrypoint cat migrate /db-secrets/demo-password \
+            > "$RUNNER_TEMP/mai-e2e-password"
+
+      - name: Run API tests
+        env:
+          BS_E2E_URL: https://localhost:8443
+          BS_E2E_CA: ${{ runner.temp }}/mai-e2e-root.crt
+          BS_E2E_PASSWORD_FILE: ${{ runner.temp }}/mai-e2e-password
+          BS_E2E_MAIL: http://127.0.0.1:8025
+        run: python -m pytest -q tests
+
+      - name: Stop demo environment
+        if: always()
+        run: docker compose -p mai-loyalty-e2e down -v --remove-orphans
+
+  api-contract:
+    name: OpenAPI validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install validator
+        run: python -m pip install openapi-spec-validator==0.7.2
+
+      - name: Validate API contract
+        run: python backend/api/build.py --check
