@@ -3,8 +3,8 @@ package service_test
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -644,6 +644,38 @@ func TestAdminReportsMaterializedRefreshAndAuditAction(t *testing.T) {
 			t.Fatalf("monthly report is not sorted by rate_pct desc: %s", row)
 		}
 		previous = item.Rate
+	}
+
+	// Pagination: the second page of size one is the second row of the full sorted list.
+	if len(rows) >= 2 {
+		page := monthly
+		page.Limit, page.Offset = 1, 1
+		second, err := f.admin.Report(ctx, f.adminID, adminsvc.ReportAttendanceMonthly, page)
+		if err != nil || len(second) != 1 || string(second[0]) != string(rows[1]) {
+			t.Fatalf("page 2 of size 1: %v, %s, want %s", err, second, rows[1])
+		}
+	}
+	// Filter by group keeps only that group's rows.
+	var first struct {
+		GroupID string `json:"group_id"`
+	}
+	if len(rows) > 0 {
+		if err := json.Unmarshal(rows[0], &first); err != nil {
+			t.Fatal(err)
+		}
+		filtered := monthly
+		if _, err := fmt.Sscan(first.GroupID, &filtered.GroupID); err != nil || filtered.GroupID == 0 {
+			t.Fatalf("group id %q: %v", first.GroupID, err)
+		}
+		only, err := f.admin.Report(ctx, f.adminID, adminsvc.ReportAttendanceMonthly, filtered)
+		if err != nil || len(only) == 0 {
+			t.Fatal("group filter", err, len(only))
+		}
+		for _, row := range only {
+			if !strings.Contains(string(row), `"group_id": "`+first.GroupID+`"`) && !strings.Contains(string(row), `"group_id":"`+first.GroupID+`"`) {
+				t.Fatalf("group filter returned %s", row)
+			}
+		}
 	}
 
 	bad := period

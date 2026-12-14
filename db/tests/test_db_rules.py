@@ -443,7 +443,7 @@ def test_parameter_change_records_existing_administrator(world):
             connection.execute("UPDATE parameters SET updated_by = -1 WHERE code = 'return_days'")
 
 
-def test_audit_records_operation_type(world):
+def test_bp21_audit_records_operation_type(world):
     # Тип операции пишет триггер из TG_OP, приложение его не передаёт.
     with connect() as connection:
         connection.execute('UPDATE products SET stock=stock+1 WHERE id=%s', (world['product'],))
@@ -497,3 +497,143 @@ def test_bp12_concurrency_demo_shows_anomaly_and_its_prevention():
     assert concurrency.lost_update(dsn) == {'sold': 2, 'stock': 0}
     assert concurrency.for_update(dsn) == {'sold': 1, 'stock': 0}
     assert concurrency.serializable(dsn) == {'stock': 0, 'conflict': '40001', 'attempts': 2}
+
+
+# ---------------------------------------------------------------------
+# Бизнес-правила, которые гарантирует сама БД (номера из docs/requirements.md)
+# ---------------------------------------------------------------------
+
+def pickup_code():
+    # Код выдачи без похожих символов: из hex убираем 0 и 1.
+    return uuid4().hex[:6].upper().translate(str.maketrans('01', '23'))
+
+
+def test_bp3_role_rights_are_fixed_reference_data():
+    # Права ролей не меняются через приложение: справочник roles ему только для чтения,
+    # а новую роль не добавить даже владельцу схемы — её код ограничен CHECK.
+    with connect() as connection:
+        for privilege in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'):
+            assert not scalar(connection, "SELECT has_table_privilege(current_user,'mai.roles',%s)", privilege)
+        with rejected(connection, '42501'):
+            connection.execute("UPDATE roles SET name='Суперпреподаватель' WHERE code='teacher'")
+    with connect('mai_migrator') as owner:
+        with rejected(owner, '23514', 'roles_code_check'):
+            owner.execute('SET LOCAL ROLE mai_owner')
+            owner.execute("INSERT INTO roles(code,name) VALUES ('superuser','Всё можно')")
+
+
+def test_bp6_points_require_student_record(world):
+    # Сотрудник без записи students не имеет баланса и не может получить движение баллов.
+    with connect() as connection:
+        staff = scalar(connection, """INSERT INTO users(email,password_hash,full_name,consent_at,consent_version)
+            VALUES (%s,'fixture-hash','Fictional Staff',now(),'v1') RETURNING id""", f'{uuid4().hex}@mai.ru')
+        with rejected(connection, '23503', 'balances_student_id_fkey'):
+            connection.execute('INSERT INTO balances(student_id) VALUES (%s)', (staff,))
+        with rejected(connection, '23503', 'operations_student_id_fkey'):
+            connection.execute("""INSERT INTO operations(type,student_id,attendance_id,user_id,idempotency_key)
+                VALUES ('attendance_award',%s,%s,%s,%s)""", (staff, world['attendance'], world['student'], uuid4()))
+        # ledger.student_id ссылается на students.
+        assert scalar(connection, """SELECT count(*) FROM pg_constraint
+            WHERE conname='ledger_student_id_fkey' AND conrelid='mai.ledger'::regclass
+              AND confrelid='mai.students'::regclass""") == 1
+        # Движение относится к операции того же студента: чужую операцию не подставить.
+        with connection.transaction():
+            order = scalar(connection, """INSERT INTO orders(pickup_code,purchase_price,student_id,product_id)
+                VALUES (%s,8,%s,%s) RETURNING id""", pickup_code(), world['student'], world['product'])
+            operation = scalar(connection, """INSERT INTO operations(type,student_id,order_id,user_id,idempotency_key)
+                VALUES ('order_purchase',%s,%s,%s,%s) RETURNING id""", world['student'], order, world['student'], uuid4())
+            with rejected(connection, '23503', 'ledger_operation_id_student_id_fkey'):
+                connection.execute('INSERT INTO ledger(operation_id,student_id,amount) VALUES (%s,%s,1)',
+                                   (operation, world['second']))
+
+
+def test_bp12_failed_purchase_leaves_no_trace(world):
+    # Покупка в одной транзакции: заказ, событие, операция, движение и остаток.
+    # Ошибка на последнем шаге (остаток ушёл бы в минус) откатывает всё, включая аудит.
+    with connect() as connection:
+        before = connection.execute("""SELECT (SELECT count(*) FROM orders WHERE product_id=%(p)s),
+                                              (SELECT value FROM balances WHERE student_id=%(s)s),
+                                              (SELECT stock FROM products WHERE id=%(p)s),
+                                              (SELECT count(*) FROM audit_log)""",
+                                    {'p': world['product'], 's': world['student']}).fetchone()
+        with rejected(connection, '23514', 'products_stock_check'):
+            connection.execute('SELECT 1 FROM balances WHERE student_id=%s FOR UPDATE', (world['student'],))
+            connection.execute('SELECT 1 FROM products WHERE id=%s FOR UPDATE', (world['product'],))
+            order = scalar(connection, """INSERT INTO orders(pickup_code,purchase_price,student_id,product_id)
+                VALUES (%s,8,%s,%s) RETURNING id""", pickup_code(), world['student'], world['product'])
+            connection.execute("INSERT INTO order_events(order_id,event_type,revision,user_id) VALUES (%s,'placed',1,%s)",
+                               (order, world['student']))
+            operation = scalar(connection, """INSERT INTO operations(type,student_id,order_id,user_id,idempotency_key)
+                VALUES ('order_purchase',%s,%s,%s,%s) RETURNING id""", world['student'], order, world['student'], uuid4())
+            connection.execute('INSERT INTO ledger(operation_id,student_id,amount) VALUES (%s,%s,-8)',
+                               (operation, world['student']))
+            connection.execute('UPDATE products SET stock = stock - 4 WHERE id=%s', (world['product'],))
+        after = connection.execute("""SELECT (SELECT count(*) FROM orders WHERE product_id=%(p)s),
+                                             (SELECT value FROM balances WHERE student_id=%(s)s),
+                                             (SELECT stock FROM products WHERE id=%(p)s),
+                                             (SELECT count(*) FROM audit_log)""",
+                                   {'p': world['product'], 's': world['student']}).fetchone()
+        assert after == before
+
+
+def test_bp13_pickup_code_is_unique_and_unambiguous(world):
+    # Код выдачи уникален и не содержит похожих символов I, L, O, 0, 1.
+    code = pickup_code()
+    query = 'INSERT INTO orders(pickup_code,purchase_price,student_id,product_id) VALUES (%s,8,%s,%s)'
+    with connect() as connection:
+        with connection.transaction():
+            connection.execute(query, (code, world['student'], world['product']))
+            with rejected(connection, '23505', 'orders_pickup_code_key'):
+                connection.execute(query, (code, world['second'], world['product']))
+            with rejected(connection, '23514', 'orders_pickup_code_check'):
+                connection.execute(query, ('AB01LO', world['second'], world['product']))
+
+
+def test_bp15_bp17_order_event_happens_once(world):
+    # Ограничения PostgreSQL под отмену и возврат заказа: событие каждого типа одно,
+    # покупка у заказа одна, а компенсация (отмена или возврат) у покупки тоже одна,
+    # поэтому баллы второй раз не вернутся. Атомарность возврата баллов вместе с остатком
+    # проверяют Go- и API-тесты (test_bp10_bp11_bp12_bp15_bp17_purchase_cancel_refunds_once).
+    with connect() as connection:
+        with connection.transaction():
+            order = scalar(connection, """INSERT INTO orders(pickup_code,purchase_price,student_id,product_id)
+                VALUES (%s,8,%s,%s) RETURNING id""", pickup_code(), world['student'], world['product'])
+            for event, revision in [('placed', 1), ('cancelled', 2)]:
+                connection.execute('INSERT INTO order_events(order_id,event_type,revision,user_id) VALUES (%s,%s,%s,%s)',
+                                   (order, event, revision, world['student']))
+            with rejected(connection, '23505', 'order_events_order_id_event_type_key'):
+                connection.execute("INSERT INTO order_events(order_id,event_type,revision,user_id) VALUES (%s,'cancelled',3,%s)",
+                                   (order, world['student']))
+            # У заказа одна операция покупки.
+            query = """INSERT INTO operations(type,student_id,order_id,user_id,idempotency_key)
+                VALUES ('order_purchase',%s,%s,%s,%s) RETURNING id"""
+            purchase = scalar(connection, query, world['student'], order, world['student'], uuid4())
+            with rejected(connection, '23505', 'operations_order_purchase_key'):
+                connection.execute(query, (world['student'], order, world['student'], uuid4()))
+            # Списание и одна компенсация по отмене.
+            ledger = 'INSERT INTO ledger(operation_id,student_id,amount) VALUES (%s,%s,%s)'
+            connection.execute(ledger, (purchase, world['student'], -8))
+            compensation = """INSERT INTO operations(type,student_id,order_id,original_operation_id,user_id,idempotency_key)
+                VALUES (%s,%s,%s,%s,%s,%s) RETURNING id"""
+            cancel = scalar(connection, compensation, 'order_cancel', world['student'], order, purchase,
+                            world['student'], uuid4())
+            connection.execute(ledger, (cancel, world['student'], 8))
+            # Повторная отмена и возврат той же покупки невозможны.
+            for kind in ('order_cancel', 'order_refund'):
+                with rejected(connection, '23505', 'operations_original_operation_id_key'):
+                    connection.execute(compensation, (kind, world['student'], order, purchase,
+                                                      world['student'], uuid4()))
+            # По заказу баллы вернулись ровно один раз: сумма движений равна нулю.
+            assert scalar(connection, """SELECT sum(l.amount) FROM ledger l
+                JOIN operations o ON o.id = l.operation_id WHERE o.order_id=%s""", order) == 0
+
+
+def test_bp22_compensation_must_reference_original(world):
+    # Отмена начисления — отдельная операция и обязательно ссылается на исходную.
+    with connect() as connection:
+        with rejected(connection, '23514', 'operations_check2'):
+            connection.execute("""INSERT INTO operations(type,student_id,attendance_id,user_id,idempotency_key)
+                VALUES ('attendance_reversal',%s,%s,%s,%s)""", (world['student'], world['attendance'], world['second'], uuid4()))
+        with rejected(connection, '23514', 'operations_check'):
+            connection.execute("""INSERT INTO operations(type,student_id,user_id,idempotency_key)
+                VALUES ('attendance_award',%s,%s,%s)""", (world['student'], world['second'], uuid4()))

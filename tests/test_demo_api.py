@@ -556,6 +556,7 @@ def test_ba_adm_01_assign_role_update_parameter_and_audit(api, multipart_api, re
         and str(row["new_value"].get("user_id")) == str(student_id)
     )
     assert str(role_record["user_id"]) == str(admin_id)
+    assert role_record["action"] == "INSERT"
     assert role_record["changed_at"]
     assert role_record["new_value"].get("role_id") is not None
 
@@ -566,6 +567,7 @@ def test_ba_adm_01_assign_role_update_parameter_and_audit(api, multipart_api, re
                             if row["new_value"] and row["new_value"].get("value") == "2")
     assert parameter_record["old_value"]["value"] == old_rate
     assert str(parameter_record["user_id"]) == str(admin_id)
+    assert parameter_record["action"] == "UPDATE"
     assert parameter_record["changed_at"]
 
     product = multipart_api(
@@ -684,9 +686,9 @@ def test_ba_shop_03_reject_insufficient_stock_and_off_sale(api, multipart_api):
     )
     assert response["error"]["code"] == "product_not_on_sale"
 
-    catalog = api("GET", "/shop/products", token=shop)["items"]
+    catalog = api("GET", "/shop/products?page_size=100", token=shop)["items"]
     assert next(row for row in catalog if row["id"] == empty["id"])["stock"] == 0
-    showcase = api("GET", "/showcase", token=student)["items"]
+    showcase = api("GET", "/showcase?page_size=100", token=student)["items"]
     assert any(row["id"] == empty["id"] and row["stock"] == 0 for row in showcase)
     assert all(row["id"] != hidden["id"] for row in showcase)
     assert int(api("GET", "/student/balance", token=student)["balance"]) == balance_before
@@ -724,7 +726,7 @@ def test_ba_ord_04_expired_return_is_rejected(api, multipart_api):
         assert response["error"]["code"] == "return_expired"
         after = api("GET", "/student/balance", token=student)
         assert int(after["balance"]) == before - 1
-        catalog = api("GET", "/shop/products", token=shop)["items"]
+        catalog = api("GET", "/shop/products?page_size=100", token=shop)["items"]
         assert next(row for row in catalog if row["id"] == product["id"])["stock"] == 0
         assert api("GET", f"/student/orders/{order['order_id']}", token=student)["status"] == "issued"
     finally:
@@ -901,6 +903,8 @@ def test_ba_att_06_admin_late_correction_is_audited(api):
                  and item["new_value"]
                  and item["new_value"].get("_reason") == correction["reason"])
     assert entry["changed_at"]
+    # Исправление существующей отметки — UPDATE, первая отметка задним числом — INSERT.
+    assert entry["action"] == ("UPDATE" if row["status"] else "INSERT")
     assert "full_name" not in entry["new_value"] and "email" not in entry["new_value"]
 
 def test_ft17_product_photo_replacement(api, http_session):
@@ -1014,7 +1018,7 @@ def test_bp14_product_crud_and_stale_stock_rejection(api, multipart_api):
     assert created["stock"] == 3
     assert created["on_sale"] is True
 
-    catalog = api("GET", "/shop/products", token=shop)["items"]
+    catalog = api("GET", "/shop/products?page_size=100", token=shop)["items"]
     assert any(item["id"] == product_id for item in catalog)
 
     updated_name = name + "-updated"
@@ -1191,3 +1195,41 @@ def test_bp10_bp11_bp12_bp15_bp17_purchase_cancel_refunds_once(api):
     assert api("GET", f"/student/orders/{second_order['order_id']}", token=student)["status"] == "issued"
     api("POST", f"/shop/orders/{second_order['order_id']}/return",
         {"idempotency_key": str(uuid4())}, shop)
+
+
+def test_reports_matview_refresh_and_audit_action_filter(api):
+    # Отчёты СУБД через API: функция semester_report, рейтинг групп (отчёт 01),
+    # материализованное представление с сортировкой, пагинацией и пересчётом.
+    admin = demo_login(api, "admin", "staff.mai.demo")
+    student = demo_login(api, "ivanova.as", "student.mai.demo")
+    today = datetime.now(ZoneInfo("Europe/Moscow")).date()
+    period = f"starts_on={(today - timedelta(days=60)).isoformat()}&ends_on={(today + timedelta(days=1)).isoformat()}"
+
+    semester = api("GET", "/admin/reports/semester?" + period, token=admin)
+    assert semester["marks"] >= semester["present"] >= 0
+    api("GET", "/admin/reports/semester", token=admin, status=422)
+    api("GET", "/admin/reports/semester?" + period, token=student, status=403)
+
+    ranking = api("GET", "/admin/reports/group-ranking?" + period + "&min_marks=1", token=admin)["items"]
+    assert [row["place"] for row in ranking] == sorted(row["place"] for row in ranking)
+
+    def moment(value):
+        # Go и PostgreSQL по-разному пишут смещение и доли секунды, сравниваем моменты времени.
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+    refreshed = moment(api("POST", "/admin/reports/attendance-monthly/refresh", token=admin)["refreshed_at"])
+    monthly = api("GET", "/admin/reports/attendance-monthly?" + period + "&sort=rate_pct&order=desc&page_size=100",
+                  token=admin)["items"]
+    assert monthly and all(moment(row["refreshed_at"]) == refreshed for row in monthly)
+    rates = [row["rate_pct"] for row in monthly]
+    assert rates == sorted(rates, reverse=True)
+    # Демо-набор даёт несколько групп за год, значит строк минимум две.
+    assert len(monthly) >= 2, monthly
+    page = api("GET", "/admin/reports/attendance-monthly?" + period + "&sort=rate_pct&order=desc&page=2&page_size=1",
+               token=admin)
+    assert page["page"] == 2 and page["items"] == [monthly[1]]
+    api("GET", "/admin/reports/attendance-monthly?sort=student_name", token=admin, status=422)
+
+    updates = api("GET", "/admin/audit?action=UPDATE&page_size=20", token=admin)["items"]
+    assert updates and all(row["action"] == "UPDATE" for row in updates)
+    api("GET", "/admin/audit?action=TRUNCATE", token=admin, status=422)
