@@ -33,7 +33,7 @@ def main():
                 input=(ROOT / 'db/cluster.sql').read_text(), stdout=subprocess.DEVNULL)
         for migration in sorted((ROOT / 'db/migrations').glob('*.sql')):
             command('docker', 'exec', '-i', container, 'psql', '-U', 'mai_migrator', '-d', 'mai_points',
-                    '-v', 'ON_ERROR_STOP=1', input='SET ROLE mai_owner;\nBEGIN;\n' + migration.read_text() + '\nCOMMIT;',
+                    '-v', 'ON_ERROR_STOP=1', input='SET ROLE mai_owner;\nBEGIN;\n' + migration.read_text(encoding='utf-8') + '\nCOMMIT;',
                     stdout=subprocess.DEVNULL)
             print('Applied', migration.name, flush=True)
         command('docker', 'exec', container, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1',

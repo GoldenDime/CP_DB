@@ -686,9 +686,9 @@ def test_ba_shop_03_reject_insufficient_stock_and_off_sale(api, multipart_api):
     )
     assert response["error"]["code"] == "product_not_on_sale"
 
-    catalog = api("GET", "/shop/products", token=shop)["items"]
+    catalog = api("GET", "/shop/products?page_size=100", token=shop)["items"]
     assert next(row for row in catalog if row["id"] == empty["id"])["stock"] == 0
-    showcase = api("GET", "/showcase", token=student)["items"]
+    showcase = api("GET", "/showcase?page_size=100", token=student)["items"]
     assert any(row["id"] == empty["id"] and row["stock"] == 0 for row in showcase)
     assert all(row["id"] != hidden["id"] for row in showcase)
     assert int(api("GET", "/student/balance", token=student)["balance"]) == balance_before
@@ -726,7 +726,7 @@ def test_ba_ord_04_expired_return_is_rejected(api, multipart_api):
         assert response["error"]["code"] == "return_expired"
         after = api("GET", "/student/balance", token=student)
         assert int(after["balance"]) == before - 1
-        catalog = api("GET", "/shop/products", token=shop)["items"]
+        catalog = api("GET", "/shop/products?page_size=100", token=shop)["items"]
         assert next(row for row in catalog if row["id"] == product["id"])["stock"] == 0
         assert api("GET", f"/student/orders/{order['order_id']}", token=student)["status"] == "issued"
     finally:
@@ -1018,7 +1018,7 @@ def test_bp14_product_crud_and_stale_stock_rejection(api, multipart_api):
     assert created["stock"] == 3
     assert created["on_sale"] is True
 
-    catalog = api("GET", "/shop/products", token=shop)["items"]
+    catalog = api("GET", "/shop/products?page_size=100", token=shop)["items"]
     assert any(item["id"] == product_id for item in catalog)
 
     updated_name = name + "-updated"
