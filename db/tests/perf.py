@@ -82,7 +82,13 @@ INSERT_LEDGER = 'INSERT INTO ledger(operation_id, student_id, amount) SELECT id,
 
 
 def sh(*args, **kwargs):
-    return subprocess.run(args, check=True, text=True, **kwargs)
+    return subprocess.run(
+        args,
+        check=True,
+        text=True,
+        encoding='utf-8',
+        **kwargs,
+    )
 
 
 def psql(container, user, sql, *variables, database='mai_points'):
@@ -102,12 +108,12 @@ def build(container):
     else:
         raise RuntimeError('PostgreSQL startup timed out')
     time.sleep(1)
-    psql(container, 'postgres', (ROOT / 'db/cluster.sql').read_text(), database='postgres')
+    psql(container, 'postgres', (ROOT / 'db/cluster.sql').read_text(encoding='utf-8'), database='postgres')
     for migration in sorted((ROOT / 'db/migrations').glob('*.sql')):
-        psql(container, 'mai_migrator', 'SET ROLE mai_owner;\nBEGIN;\n' + migration.read_text() + '\nCOMMIT;')
-    psql(container, 'mai_migrator', (ROOT / 'db/seed/reference.sql').read_text())
-    psql(container, 'mai_migrator', (ROOT / 'tests/load/seed.sql').read_text(), 'session_seed=' + uuid4().hex)
-    history = 'SET ROLE mai_owner;\nSET search_path = mai;\n' + (ROOT / 'tests/load/add_history.sql').read_text()
+        psql(container, 'mai_migrator', 'SET ROLE mai_owner;\nBEGIN;\n' + migration.read_text(encoding='utf-8') + '\nCOMMIT;')
+    psql(container, 'mai_migrator', (ROOT / 'db/seed/reference.sql').read_text(encoding='utf-8'))
+    psql(container, 'mai_migrator', (ROOT / 'tests/load/seed.sql').read_text(encoding='utf-8'), 'session_seed=' + uuid4().hex)
+    history = 'SET ROLE mai_owner;\nSET search_path = mai;\n' + (ROOT / 'tests/load/add_history.sql').read_text(encoding='utf-8')
     for _ in range(20):
         psql(container, 'mai_migrator', history)
     psql(container, 'postgres', 'VACUUM ANALYZE;')
@@ -219,12 +225,19 @@ def main():
                       sizes=sizes, queries=queries, tuning=tuning, inserts=inserts, repeat=options.repeat)
         print(json.dumps({k: v for k, v in result.items() if k != 'queries'}, ensure_ascii=False, indent=1))
         if options.json:
-            options.json.write_text(json.dumps(result, ensure_ascii=False, indent=1) + '\n')
+            options.json.write_text(
+    json.dumps(result, ensure_ascii=False, indent=1) + '\n',
+    encoding='utf-8',
+)
     finally:
         if options.keep:
             print('Container kept:', container, flush=True)
-            return
-        subprocess.run(['docker', 'rm', '-f', container], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            subprocess.run(
+                ['docker', 'rm', '-f', container],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL
+            )
 
 
 if __name__ == '__main__':
