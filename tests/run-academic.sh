@@ -12,4 +12,6 @@ for file in db/migrations/*.sql db/seed/reference.sql; do
 done
 port=$(docker port "$container" 5432 | head -1 | cut -d: -f2)
 cd backend
-BS_TEST_DSN="postgres://mai_app@127.0.0.1:$port/mai_points?sslmode=disable" go test -count=1 -race -coverpkg=./internal/academic/...,./internal/points/... -coverprofile="${TMPDIR:-/tmp}/mai-academic-coverage.out" ./internal/academic/... ./internal/points/...
+export BS_TEST_DSN="postgres://mai_app@127.0.0.1:$port/mai_points?sslmode=disable"
+# Полная сверка балансов не должна мешать фикстурам соседнего пакета.
+go test -p 1 -count=1 -race -coverpkg=./internal/academic/...,./internal/points/... -coverprofile="${TMPDIR:-/tmp}/mai-academic-coverage.out" ./internal/academic/... ./internal/points/... ./internal/worker/...

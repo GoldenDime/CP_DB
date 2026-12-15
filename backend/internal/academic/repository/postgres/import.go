@@ -3,58 +3,79 @@ package postgres
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
-	a "github.com/goldendime/it_project/backend/internal/academic/pkg"
+	a "github.com/goldendime/it_project/backend/internal/academic/model"
 	"github.com/goldendime/it_project/backend/internal/academic/service"
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Repository) ImportUnderLease(ctx context.Context, load func(context.Context) (a.Schedule, error), apply func(context.Context, service.ImportTx, a.Schedule) error) error {
-	conn, err := s.Pool.Acquire(ctx)
+func (s *Repository) ImportUnderLease(
+	ctx context.Context,
+	load func(context.Context) (a.Schedule, error),
+	apply func(context.Context, service.ImportTx, a.Schedule) error,
+) error {
+	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return err
 	}
-	// Closing the dedicated session releases the advisory lock on every exit path.
+
+	// Отдельное соединение закрываем при любом выходе, освобождая блокировку импорта.
 	session := conn.Hijack()
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_ = session.Close(closeCtx)
 	}()
+
 	var ok bool
 	const lockQuery = `
-		SELECT
-		    pg_try_advisory_lock(hashtext('mai.import'))
+		SELECT pg_try_advisory_lock(hashtext('mai.import'))
 	`
+
 	if err = session.QueryRow(ctx, lockQuery).Scan(&ok); err != nil {
 		return err
 	}
 	if !ok {
 		return a.ErrBusy
 	}
+
 	loadCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+
 	type fetched struct {
 		schedule a.Schedule
 		err      error
 	}
 	ready := make(chan fetched, 1)
-	go func() { v, e := load(loadCtx); ready <- fetched{v, e} }()
+	go func() {
+		data, err := load(loadCtx)
+		ready <- fetched{schedule: data, err: err}
+	}()
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
+
 	for {
 		select {
 		case d := <-ready:
 			if d.err != nil {
 				return d.err
 			}
-			return pgx.BeginFunc(ctx, session, func(tx pgx.Tx) error { return apply(ctx, importTx{tx}, d.schedule) })
+
+			// Запись идёт через соединение с блокировкой. Потеря соединения
+			// исключает фиксацию загрузки после старта другого импорта.
+			return pgx.BeginFunc(ctx, session, func(tx pgx.Tx) error {
+				return apply(ctx, importTx{tx}, d.schedule)
+			})
+
 		case <-tick.C:
-			if err = session.Ping(ctx); err != nil {
-				return err
+			pingCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+			pingErr := session.Ping(pingCtx)
+			stop()
+			if pingErr != nil {
+				return pingErr
 			}
+
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -69,13 +90,15 @@ func (r importTx) Slots(ctx context.Context) (map[string]int, error) {
 		    to_char(starts_at, 'HH24:MI:SS'),
 		    slot_no
 		FROM time_slots
-		ORDER BY slot_no FOR SHARE
+		ORDER BY slot_no
+		FOR SHARE
 	`
 	rows, err := r.tx.Query(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+
 	out := map[string]int{}
 	for rows.Next() {
 		var t string
@@ -83,17 +106,19 @@ func (r importTx) Slots(ctx context.Context) (map[string]int, error) {
 		if err = rows.Scan(&t, &slot); err != nil {
 			return nil, err
 		}
+
 		out[t] = slot
 	}
+
 	return out, rows.Err()
 }
+
 func (r importTx) Group(ctx context.Context, g a.Group) (int, bool, error) {
 	var faculty, id int
 	const getFaculty = `
 		SELECT id
 		FROM faculties
-		WHERE (mai_code = $1
-		    AND $1 <> '')
+		WHERE (mai_code = $1 AND $1 <> '')
 		    OR name = $2
 		ORDER BY (mai_code = $1) DESC NULLS LAST
 		LIMIT 1
@@ -119,9 +144,11 @@ func (r importTx) Group(ctx context.Context, g a.Group) (int, bool, error) {
 		`
 		_, err = r.tx.Exec(ctx, update, faculty, g.Faculty, g.FacultyCode)
 	}
+
 	if err != nil {
 		return 0, false, err
 	}
+
 	const put = `
 		INSERT INTO groups (number, course, faculty_id)
 		    VALUES ($1, $2, $3)
@@ -129,8 +156,8 @@ func (r importTx) Group(ctx context.Context, g a.Group) (int, bool, error) {
 		    DO UPDATE SET
 		        course = excluded.course,
 		        faculty_id = excluded.faculty_id
-		    WHERE (groups.course, groups.faculty_id) IS DISTINCT FROM (excluded.course,
-		        excluded.faculty_id)
+		    WHERE (groups.course, groups.faculty_id)
+		        IS DISTINCT FROM (excluded.course, excluded.faculty_id)
 		RETURNING id
 	`
 	err = r.tx.QueryRow(ctx, put, g.Number, g.Course, faculty).Scan(&id)
@@ -141,10 +168,13 @@ func (r importTx) Group(ctx context.Context, g a.Group) (int, bool, error) {
 			WHERE number = $1
 		`
 		err = r.tx.QueryRow(ctx, get, g.Number).Scan(&id)
+
 		return id, false, err
 	}
+
 	return id, true, err
 }
+
 func (r importTx) Teacher(ctx context.Context, guid, name string) (int, bool, error) {
 	const query = `
 		INSERT INTO teachers(mai_code, full_name)
@@ -164,10 +194,13 @@ func (r importTx) Teacher(ctx context.Context, guid, name string) (int, bool, er
 			WHERE mai_code = $1
 		`
 		err = r.tx.QueryRow(ctx, get, guid).Scan(&id)
+
 		return id, false, err
 	}
+
 	return id, true, err
 }
+
 func (r importTx) Subject(ctx context.Context, name string) (int, bool, error) {
 	const query = `
 		INSERT INTO subjects(name)
@@ -185,53 +218,72 @@ func (r importTx) Subject(ctx context.Context, name string) (int, bool, error) {
 			WHERE name = $1
 		`
 		err = r.tx.QueryRow(ctx, get, name).Scan(&id)
+
 		return id, false, err
 	}
+
 	return id, true, err
 }
-func (r importTx) Lesson(ctx context.Context, row a.ScheduledLesson, teacher, subject, slot int, groups []int) (bool, bool, error) {
-	const find = `
+
+func (r importTx) FindLesson(ctx context.Context, key service.LessonKey) (*service.LessonDetails, error) {
+	const query = `
 		SELECT
-		    id,
-		    kind::text,
-		    coalesce(room, ''),
-		    subject_id,
+		    l.subject_id,
+		    l.kind::text,
+		    COALESCE(l.room, ''),
 		    ARRAY (
 		        SELECT group_id
 		        FROM lesson_groups lg
 		        WHERE lg.lesson_id = l.id
-		        ORDER BY group_id)
+		        ORDER BY group_id
+		    )
 		FROM lessons l
-		WHERE teacher_id = $1
-		    AND lesson_date = $2::date
-		    AND slot_no = $3
+		WHERE l.teacher_id = $1
+		    AND l.lesson_date = $2::date
+		    AND l.slot_no = $3
 		FOR UPDATE
 	`
-	var id int64
-	var kind, room string
-	var oldSubject int
-	var oldGroups []int
-	err := r.tx.QueryRow(ctx, find, teacher, row.Date, slot).Scan(&id, &kind, &room, &oldSubject, &oldGroups)
-	if err == nil {
-		return true, kind != row.Kind || oldSubject != subject || room != row.Room || !slices.Equal(groups, oldGroups), nil
+	var old service.LessonDetails
+	err := r.tx.QueryRow(ctx, query, key.TeacherID, key.Date, key.Slot).Scan(
+		&old.SubjectID, &old.Kind, &old.Room, &old.Groups,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return false, false, err
+
+	if err != nil {
+		return nil, err
 	}
-	const create = `
-		INSERT INTO lessons(lesson_date, kind, room, teacher_id, subject_id, slot_no)
-		    VALUES ($1::date, $2, nullif($3, ''), $4, $5, $6)
-		RETURNING id
+
+	return &old, nil
+}
+
+// CreateLesson связывает группы только с ID из RETURNING. У импорта нет
+// отдельного метода добавления групп к ранее созданному занятию.
+func (r importTx) CreateLesson(ctx context.Context, key service.LessonKey, details service.LessonDetails) error {
+	if len(details.Groups) == 0 {
+		return errors.New("lesson without groups")
+	}
+
+	const query = `
+		WITH created AS (
+		    INSERT INTO lessons (lesson_date, kind, room, teacher_id, subject_id, slot_no)
+		    VALUES ($1::date, $2, NULLIF($3, ''), $4, $5, $6)
+		    RETURNING id
+		)
+		INSERT INTO lesson_groups (lesson_id, group_id)
+		SELECT created.id, g.group_id
+		FROM created
+		CROSS JOIN unnest($7::integer[]) AS g(group_id)
 	`
-	if err = r.tx.QueryRow(ctx, create, row.Date, row.Kind, row.Room, teacher, subject, slot).Scan(&id); err != nil {
-		return false, false, err
+	tag, err := r.tx.Exec(ctx, query, key.Date, details.Kind, details.Room, key.TeacherID, details.SubjectID, key.Slot, details.Groups)
+	if err != nil {
+		return err
 	}
-	const link = `
-		INSERT INTO lesson_groups(lesson_id, group_id)
-		SELECT
-		    $1,
-		    unnest($2::integer[])
-	`
-	_, err = r.tx.Exec(ctx, link, id, groups)
-	return false, false, err
+
+	if tag.RowsAffected() != int64(len(details.Groups)) {
+		return errors.New("incomplete lesson groups")
+	}
+
+	return nil
 }

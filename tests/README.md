@@ -19,7 +19,7 @@ python -m venv .venv
 или демонстрационный Compose-проект не используются.
 
 Набор проверяет внешние ключи, уникальность, CHECK-ограничения, роли и привилегии, бизнес-правила БП-3, 6, 8, 11–13, 15, 17, 21–23 на уровне СУБД, тип операции в аудите, материализованное представление и его пересчёт, сценарии конкурентного доступа из `db/demo/concurrency.py`,
-неизменяемость истории, аудит, идемпотентность, проекцию баланса, конкурентные
+права приложения на историю, аудит, идемпотентность, проекцию баланса, конкурентные
 проводки и откат при ошибках. Перед pytest `db/tests/run.py` выполняет четыре SQL-отчёта
 на отдельном контрольном наборе из `db/tests/analytics-fixture.sql` и сверяет все строки с
 заранее заданными результатами из `db/tests/reports_check.py`.
@@ -32,7 +32,9 @@ python -m venv .venv
 Пример запуска demo Compose-проекта:
 
 ```bash
-BS_DATASET=demo BS_HTTP_PORT=8081 BS_HTTPS_PORT=8443 BS_SITE_ADDRESS=localhost BS_PUBLIC_URL=https://localhost:8443 docker compose -p mai-loyalty-e2e up -d --build
+export BS_DATASET=demo BS_HTTP_PORT=18083 BS_HTTPS_PORT=18443 BS_MAIL_PORT=18025
+export BS_SITE_ADDRESS=localhost BS_PUBLIC_URL=https://localhost:18443
+docker compose -p mai-loyalty-e2e up -d --build --wait --wait-timeout 300
 ```
 
 Получите корневой сертификат Caddy и пароль демо-аккаунтов:
@@ -49,14 +51,14 @@ docker compose -p mai-loyalty-e2e run --rm --no-deps \
 
 ```bash
 python -m pip install -r tests/requirements.txt
-export BS_E2E_URL=https://localhost:8443
+export BS_E2E_URL=https://localhost:18443
 export BS_E2E_CA=/tmp/mai-e2e-root.crt
 export BS_E2E_PASSWORD_FILE=/tmp/mai-e2e-password
-export BS_E2E_MAIL=http://127.0.0.1:8025
+export BS_E2E_MAIL=http://127.0.0.1:18025
 python -m pytest -q tests
 ```
 
-В PowerShell переменные задаются через `$env:BS_E2E_URL = 'https://localhost:8443'`
+В PowerShell переменные задаются через `$env:BS_E2E_URL = 'https://localhost:18443'`
 и аналогично для остальных переменных.
 
 Когда `BS_E2E_URL` не задан, HTTP-сценарии помечаются как skipped. Compose-структура

@@ -1,9 +1,7 @@
 name: mai-points
 x-server: &server
-  image: mai-points-server:local
-  build:
-    context: .
-    dockerfile: backend/Dockerfile
+  image: ${COMPOSE_PROJECT_NAME:-mai-points}-backend:local
+  pull_policy: never
 x-runtime: &runtime
   TZ: Europe/Moscow
   BS_ENV: demo
@@ -17,10 +15,10 @@ x-runtime: &runtime
   BS_S3_BUCKET: products
   BS_SMTP_ADDR: mailpit:1025
   BS_SMTP_FROM: points@mai.demo
-  BS_PUBLIC_URL: ${BS_PUBLIC_URL:-https://localhost}
+  BS_PUBLIC_URL: ${BS_PUBLIC_URL:-http://127.0.0.1:${BS_HTTP_PORT:-8080}}
   BS_LOG_DIR: /var/log/bs
   BS_IMPORT_FILE: /var/lib/points/schedule.json
-  BS_DATASET: ${BS_DATASET:-empty}
+  BS_DATASET: ${BS_DATASET:-auto}
 services:
   secrets:
     image: alpine:3.20
@@ -42,7 +40,12 @@ services:
     image: bitnamilegacy/minio:2025.5.24
     restart: unless-stopped
     entrypoint: [sh, /ops/minio.sh]
-    environment: {MINIO_ROOT_USER: local-root, MINIO_ROOT_PASSWORD_FILE: /credentials/root, TZ: Europe/Moscow}
+    environment:
+      MINIO_ROOT_USER: local-root
+      MINIO_ROOT_PASSWORD_FILE: /credentials/root
+      TZ: Europe/Moscow
+      GOMEMLIMIT: 128MiB
+      GOMAXPROCS: "2"
     volumes: [photos:/bitnami/minio/data, ./ops:/ops:ro, object-secrets:/credentials:ro]
     depends_on: {secrets: {condition: service_completed_successfully}}
   bucket:
@@ -54,7 +57,7 @@ services:
   mailpit:
     image: axllent/mailpit:v1.26.2
     restart: unless-stopped
-    ports: ["127.0.0.1:${BS_MAIL_PORT:-8025}:8025"]
+    ports: ["127.0.0.1:${BS_MAIL_PORT:-8026}:8025"]
   migrate:
     <<: *server
     command: [init]
@@ -68,6 +71,9 @@ services:
     depends_on: {cluster: {condition: service_completed_successfully}, bucket: {condition: service_completed_successfully}}
   api:
     <<: *server
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     command: [serve]
     environment:
       <<: *runtime
@@ -89,8 +95,8 @@ services:
   proxy:
     build: ./frontend
     restart: unless-stopped
-    ports: ["127.0.0.1:${BS_HTTP_PORT:-80}:80","127.0.0.1:${BS_HTTPS_PORT:-443}:443"]
-    environment: {BS_SITE_ADDRESS: "${BS_SITE_ADDRESS:-localhost}"}
+    ports: ["127.0.0.1:${BS_HTTP_PORT:-8080}:80","127.0.0.1:${BS_HTTPS_PORT:-8443}:443"]
+    environment: {BS_SITE_ADDRESS: "${BS_SITE_ADDRESS:-http://127.0.0.1}"}
     volumes: [./ops/Caddyfile:/etc/caddy/Caddyfile:ro, ./ops/swagger:/srv/swagger:ro, ./backend/api/openapi.yaml:/srv/swagger/openapi.yaml:ro, tls:/data]
     depends_on: {api: {condition: service_healthy}}
 volumes:

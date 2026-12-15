@@ -1,4 +1,4 @@
-// Package web contains the shared HTTP boundary for the application.
+// Package web задаёт общие правила HTTP, проверки прав и формат ошибок.
 package web
 
 import (
@@ -42,11 +42,13 @@ func Require(role string, next http.HandlerFunc) http.HandlerFunc {
 			Fail(w, 401, "unauthorized")
 			return
 		}
+
 		hasRole := slices.Contains(user.roles, role) || (role == "student" && user.student)
 		if role != "" && !hasRole {
 			Fail(w, 403, "forbidden")
 			return
 		}
+
 		next(w, r)
 	}
 }
@@ -63,14 +65,17 @@ func Boundary(next http.Handler) http.Handler {
 			Fail(w, 413, "payload_too_large")
 			return
 		}
+
 		limit := int64(1 << 20)
 		if isMultipart(r) {
 			limit = 6 << 20
 		}
+
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }
+
 func isMultipart(r *http.Request) bool {
 	return strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
 }
@@ -84,11 +89,13 @@ func JSON(w http.ResponseWriter, status int, value any) {
 }
 
 func Fail(w http.ResponseWriter, status int, code string) { Failure(w, status, code, nil) }
+
 func Failure(w http.ResponseWriter, status int, code string, details any) {
 	message := messages[code]
 	if message == "" {
 		message = http.StatusText(status)
 	}
+
 	JSON(w, status, map[string]any{"error": map[string]any{"code": code, "message": message, "details": details, "fields": []string{}, "request_id": w.Header().Get("X-Request-ID")}})
 }
 
@@ -101,5 +108,6 @@ func Decode(r *http.Request, dst any) error {
 	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
 		return errors.New("expected exactly one JSON value")
 	}
+
 	return nil
 }

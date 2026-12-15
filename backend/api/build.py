@@ -6,7 +6,7 @@ import yaml
 from openapi_spec_validator import validate
 
 ROOT = Path(__file__).resolve().parent
-FRAGMENTS = ("accounts.yaml", "academic.yaml", "shop.yaml")
+FRAGMENTS = ("users.yaml", "academic.yaml", "shop.yaml")
 
 
 def merge_unique(target, source, location):

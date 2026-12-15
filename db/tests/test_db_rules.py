@@ -75,8 +75,8 @@ def test_only_technical_and_read_only_report_functions_are_installed():
         functions = connection.execute("""SELECT p.proname, p.provolatile, p.prosecdef FROM pg_proc p
             JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='mai' ORDER BY p.proname""").fetchall()
     names = [name for name, _, _ in functions]
-    assert names == ['attendance_rate', 'audit_row', 'deny_modification', 'ledger_apply',
-                     'protect_history', 'refresh_attendance_by_group_month', 'semester_report']
+    assert names == ['attendance_rate', 'audit_row', 'ledger_apply',
+                     'refresh_attendance_by_group_month', 'semester_report']
     # Report functions only read data and run with the caller's rights.
     for name, volatility, security_definer in functions:
         if name in ('attendance_rate', 'semester_report'):
@@ -135,7 +135,7 @@ def test_ledger_projection_commits_and_rolls_back_with_posting(world):
         assert scalar(connection, 'SELECT sum(amount) FROM ledger WHERE student_id=%s', world['student']) == 10
 
 
-def test_posting_in_savepoint_uses_top_level_creation_transaction(world):
+def test_posting_in_savepoint_updates_balance_in_outer_transaction(world):
     with connect() as connection:
         with connection.transaction():
             with connection.transaction():
@@ -162,13 +162,23 @@ def test_signed_balance_supports_full_compensation(world):
         assert scalar(connection, "SELECT count(*) FROM audit_log WHERE table_name='balances' AND new_value->>'_reason'='reconcile'") >= 1
 
 
-def test_committed_operation_cannot_receive_new_ledger(world):
+def test_projection_and_audit_triggers_cover_expected_tables():
     with connect() as connection:
-        with connection.transaction():
-            operation = insert_operation(connection, world)
-        with rejected(connection, '55000'):
-            connection.execute('INSERT INTO ledger(operation_id,student_id,amount) VALUES (%s,%s,1)',
-                               (operation, world['student']))
+        triggers = connection.execute("""
+            SELECT c.relname, t.tgname, p.proname, t.tgenabled
+            FROM pg_trigger t
+            JOIN pg_class c ON c.oid = t.tgrelid
+            JOIN pg_proc p ON p.oid = t.tgfoid
+            WHERE c.relnamespace = 'mai'::regnamespace
+              AND NOT t.tgisinternal
+        """).fetchall()
+        tables = {'users', 'roles', 'user_roles', 'parameters', 'faculties', 'groups',
+                  'students', 'balances', 'teachers', 'subjects', 'time_slots', 'lessons',
+                  'lesson_groups', 'attendances', 'products', 'orders', 'order_events',
+                  'operations', 'ledger'}
+        expected = {(table, 'audit', 'audit_row', 'O') for table in tables}
+        expected.add(('ledger', 'ledger_balance', 'ledger_apply', 'O'))
+        assert set(triggers) == expected
 
 
 def test_ledger_student_matches_operation_composite_fk(world):
@@ -244,44 +254,52 @@ def test_history_dml_is_not_granted(table):
             connection.execute('DELETE FROM ' + table)
 
 
-def test_history_trigger_protects_against_owner_updates(world):
+def test_history_columns_are_protected_by_grants():
     with connect() as connection:
-        with connection.transaction():
-            operation = insert_operation(connection, world)
-    with connect('mai_migrator') as owner:
-        for query in ('UPDATE operations SET created_at=now() WHERE id=%s', 'DELETE FROM operations WHERE id=%s'):
-            with rejected(owner, '55000'):
-                owner.execute(query, (operation,))
-
-
-def test_transaction_identity_cannot_be_overridden_by_application(world):
-    with connect() as connection:
-        for table in ('lessons', 'operations'):
-            assert not scalar(connection, "SELECT has_column_privilege(current_user,%s,'creation_xid','INSERT')", 'mai.' + table)
+        for table, allowed in (
+            ('orders', {'id'}),  # Нужно для SELECT FOR UPDATE.
+            ('lessons', {'attendance_submitted_at', 'attendance_version'}),
+            ('attendances', {'status', 'marked_at'}),
+            ('lesson_groups', set()),
+            ('operations', set()),
+            ('ledger', set()),
+            ('audit_log', set()),
+            ('order_events', set()),
+        ):
+            updatable = connection.execute("""
+                SELECT attname
+                FROM pg_attribute
+                WHERE attrelid = %s::regclass
+                  AND attnum > 0
+                  AND NOT attisdropped
+                  AND has_column_privilege(current_user, attrelid, attnum, 'UPDATE')
+            """, ('mai.' + table,)).fetchall()
+            assert {row[0] for row in updatable} == allowed, table
         assert not scalar(connection, "SELECT has_column_privilege(current_user,'mai.operations','db_user','INSERT')")
 
 
-def test_imported_lesson_and_groups_are_immutable(world):
+def test_history_has_no_creation_xid():
     with connect() as connection:
-        with rejected(connection, '55000'):
-            connection.execute('INSERT INTO lesson_groups VALUES (%s,%s)', (world['lesson'], world['group']))
+        assert not scalar(connection, """
+            SELECT EXISTS (
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_schema = 'mai'
+                  AND table_name IN ('lessons', 'operations')
+                  AND column_name = 'creation_xid'
+            )
+        """)
+
+
+def test_lesson_and_attendance_identity_are_read_only_for_application(world):
+    with connect() as connection:
         with rejected(connection, '42501'):
             connection.execute("UPDATE lessons SET room='Other' WHERE id=%s", (world['lesson'],))
-    with connect('mai_migrator') as owner:
-        with rejected(owner, '55000'):
-            owner.execute("UPDATE lessons SET room='Other' WHERE id=%s", (world['lesson'],))
-
-
-def test_first_submission_time_and_attendance_identity_are_protected(world):
-    with connect() as connection:
-        connection.execute('UPDATE lessons SET attendance_submitted_at=now(),attendance_version=1 WHERE id=%s', (world['lesson'],))
-        connection.execute('UPDATE lessons SET attendance_version=2 WHERE id=%s', (world['lesson'],))
-        with rejected(connection, '55000'):
-            connection.execute('UPDATE lessons SET attendance_submitted_at=NULL WHERE id=%s', (world['lesson'],))
-        connection.execute("UPDATE attendances SET status='absent' WHERE id=%s", (world['attendance'],))
-    with connect('mai_migrator') as owner:
-        with rejected(owner, '55000'):
-            owner.execute('UPDATE attendances SET student_id=%s WHERE id=%s', (world['second'], world['attendance']))
+        with rejected(connection, '42501'):
+            connection.execute('UPDATE attendances SET student_id=%s WHERE id=%s',
+                               (world['second'], world['attendance']))
+        with rejected(connection, '42501'):
+            connection.execute('DELETE FROM lesson_groups WHERE lesson_id=%s', (world['lesson'],))
 
 
 def test_audit_filters_personal_values_and_records_changed_fields(world):
@@ -340,6 +358,8 @@ def test_auth_codes_retain_budget_without_audit():
     "purpose='other'", "email='UPPER@mai.education'", "code_mac=decode('00','hex')",
     'expires_at=issued_at', "consumed_at=issued_at-interval '1 second'",
     'code_failures=6', 'window_failures=6',
+    'failure_window_start=issued_at, failure_window_end=expires_at, window_failures=6',
+    'failure_window_start=issued_at, failure_window_end=expires_at, window_failures=0',
     'failure_window_start=issued_at', 'failure_window_end=expires_at', 'window_failures=1',
 ])
 def test_auth_codes_reject_invalid_state(assignment):
@@ -460,13 +480,14 @@ def test_bp21_audit_records_operation_type(world):
             AND record_id LIKE %s ORDER BY id DESC LIMIT 1""", f"{world['student']}:%") == 'DELETE'
 
 
-def test_audit_action_must_match_stored_values():
+@pytest.mark.parametrize('action', ['DELETE', 'OTHER'])
+def test_audit_action_must_match_stored_values(action):
     # Запись, где тип операции противоречит old/new, отклоняется CHECK.
     with connect('mai_migrator') as owner:
         with rejected(owner, '23514', 'audit_log_action_values_check'):
             owner.execute('SET LOCAL ROLE mai_owner')
             owner.execute("""INSERT INTO audit_log(table_name,record_id,action,old_value,new_value)
-                VALUES ('products','0','DELETE',NULL,'{}')""")
+                VALUES ('products','0',%s,NULL,'{}')""", (action,))
 
 
 def test_attendance_matview_refreshes_by_function(world):

@@ -143,7 +143,7 @@ POSITIONS = {
 def tabular(tables, relations):
     canvas = Canvas(6200, 3800)
     canvas.text(70, 45, 'ER-диаграмма МВП 0 v2.1 — PostgreSQL, табличная нотация', 48, True)
-    canvas.text(70, 118, '22 таблицы · PostgreSQL 16 · auth_codes, created_at и creation_xid из миграций', 27, color='#5c6670')
+    canvas.text(70, 118, '22 таблицы · PostgreSQL 16 · auth_codes и created_at из миграций', 27, color='#5c6670')
     width, pitch_x, pitch_y, top = 940, 1230, 620, 220
     row_height, header = 31, 62
     boxes = {table: (65 + col * pitch_x, top + row * pitch_y) for table, (col, row) in POSITIONS.items()}

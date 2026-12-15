@@ -51,10 +51,10 @@
 <h2>2. Подготовка за 15 минут до начала</h2>
 <ul>
   <li>Стенд поднят заранее с датасетом demo: история генерируется от даты установки, поэтому ставить его надо в день защиты. Команда — в README, раздел «Быстрый старт».</li>
-  <li>Открыты вкладки: приложение <code>http://127.0.0.1:8081/</code>, Swagger <code>/swagger/</code> с авторизацией под <code>admin@staff.mai.demo</code>, Mailpit <code>:8025</code>.</li>
+  <li>Открыты вкладки: приложение <code>http://127.0.0.1:8080/</code>, Swagger <code>/swagger/</code> с авторизацией под <code>admin@staff.mai.demo</code>, Mailpit <code>:8026</code>.</li>
   <li>Два окна приложения: обычное (преподаватель) и инкогнито (студент). Третье окно в запасе для сотрудника магазина.</li>
   <li>Два терминала psql к БД стенда под ролью приложения (<code>SET ROLE mai_app; SET search_path = mai;</code>). Готов товар «Демо: ручной тест» по <code>db/demo/README.md</code>.</li>
-  <li>Открыты файлы: табличная ER-диаграмма, <code>docs/db-optimization.md</code>, <code>db/normalization.md</code>, миграция <code>0009_matview_audit_action.sql</code>.</li>
+  <li>Открыты файлы: табличная ER-диаграмма, <code>docs/db-optimization.md</code>, <code>db/normalization.md</code>, миграция <code>0003_views.sql</code>.</li>
   <li>Пароль демо-аккаунтов выведен командой из README и лежит под рукой, не на экране.</li>
 </ul>
 
@@ -68,14 +68,14 @@
     <td>22 таблицы. Связи: 1:1 (users–students, students–balances), 1:M (groups–students, orders–order_events), M:N (lessons–groups через lesson_groups, users–roles через user_roles). 3НФ. Две осознанные денормализации: <code>ledger.student_id</code> и <code>balances.value</code> как проекция ledger, обе с обоснованием. Все FK — ON DELETE RESTRICT, CASCADE в двух местах. ON UPDATE не нужен, потому что ключи суррогатные. Бизнес-ограничения: <code>stock &gt;= 0</code>, одна отметка на студента на занятие, составной FK «группа отметки входит в группы занятия», неизменяемая история.</td>
     <td>Табличная ER, <code>db/normalization.md</code> (ФЗ и разбор НФ), фрагмент <code>0001_schema.sql</code> с составным FK attendances.</td><td>2.1</td></tr>
   <tr><td>3</td><td class="t">5:00–7:00</td><td>Бэкенд</td>
-    <td>Демо-набор: 8 CSV без числовых id, загрузка через COPY во временные таблицы. Проверка ссылок выводит сразу все ненайденные ключи, при ошибке откатывается вся загрузка. Для замеров есть отдельный набор на 105 000 строк. Миграция 0009 меняет существующую БД и сохраняет данные: тип операции дописан всем старым записям аудита.</td>
+    <td>Демо-набор: 8 CSV без числовых id, загрузка через COPY во временные таблицы. Проверка ссылок выводит сразу все ненайденные ключи, при ошибке откатывается вся загрузка. Для замеров есть отдельный набор на 105 000 строк. Тип операции в журнале берётся из TG_OP в функции audit_row.</td>
     <td><code>db/seed/demo/*.csv</code>, <code>demo-fixture.sql</code>. В psql: <code>SELECT action, count(*) FROM audit_log GROUP BY 1;</code></td><td>2.2</td></tr>
   <tr><td>4</td><td class="t">7:00–11:00</td><td>Фронтенд</td>
     <td>Три завершённых сценария, каждый затрагивает несколько связанных таблиц. Первый: преподаватель отмечает пару, студенты получают начисление (attendances, operations, ledger, balances). Второй: студент покупает товар (orders, order_events, operations, ledger, products). Третий: магазин выдаёт заказ по коду и оформляет возврат, баллы и остаток возвращаются.</td>
     <td>Окно преподавателя → ведомость М8О-101Б-26 → отправить. Окно студента → баланс вырос → купить → код. Окно магазина → выдать → вернуть.</td><td>7</td></tr>
   <tr><td>5</td><td class="t">11:00–13:00</td><td>Бэкенд</td>
-    <td>Бизнес-правила и транзакции реализованы в Go, а БД гарантирует целостность. Триггеры: <code>audit_row</code> пишет аудит с типом операции, <code>ledger_apply</code> ведёт проекцию баланса, <code>deny_modification</code> защищает историю. Ошибки СУБД превращаются в понятные HTTP-ответы: 409, 422, 503 с повтором.</td>
-    <td>Swagger: <code>GET /admin/audit?action=UPDATE</code>. В psql под <code>mai_app</code>: <code>UPDATE ledger SET amount = 0;</code> возвращает 42501, у роли нет такого права. После <code>RESET ROLE</code> (владелец) тот же запрос возвращает 55000 «history is immutable» от триггера.</td><td>4</td></tr>
+    <td>Бизнес-правила и транзакции реализованы в Go, а БД гарантирует целостность. Триггеры: <code>audit_row</code> пишет аудит с типом операции, <code>ledger_apply</code> ведёт проекцию баланса. Права mai_app запрещают правки истории. Ошибки СУБД превращаются в понятные HTTP-ответы: 409, 422, 503 с повтором.</td>
+    <td>Swagger: <code>GET /admin/audit?action=UPDATE</code>. В psql под <code>mai_app</code>: <code>UPDATE mai.ledger SET amount = 0 WHERE false;</code> возвращает 42501, у роли нет такого права. На тестовой базе показать откат транзакции при отсутствии строки баланса (23503 от ledger_apply). Владелец схемы может изменить историю.</td><td>4</td></tr>
   <tr><td>6</td><td class="t">13:00–16:00</td><td>Тестировщик</td>
     <td>Аномалия «потерянное обновление»: два подключения продают последнюю единицу. Защита — <code>SELECT … FOR UPDATE</code>, так покупает сервер. В REPEATABLE READ возникает конфликт 40001, транзакция откатывается и повторяется. Составная операция откатывается целиком вместе с аудитом. Почему не SERIALIZABLE: конфликт локален, ожидание дешевле повтора.</td>
     <td>Два окна psql по <code>db/demo/README.md</code>. Для полноты: <code>python3 db/demo/concurrency.py --dsn …</code></td><td>5</td></tr>
@@ -86,7 +86,7 @@
     <td>Четыре характерных запроса на 105 000 строк, EXPLAIN (ANALYZE, BUFFERS). Индексы ускоряют чтение в 37–165 раз. Индекс по дате для недели не помогает, и это правильно: выгоднее полное чтение. Цена индексов на запись — около 5 %.</td>
     <td>Таблица из <code>docs/db-optimization.md</code>, план Q1 до и после.</td><td>6</td></tr>
   <tr><td>9</td><td class="t">19:30–20:30</td><td>Тестировщик</td>
-    <td>Автопроверки: 56 тестов БД (ограничения с SQLSTATE, откат, права ролей, матпредставление, конкурентность), сверка отчётов с контрольными данными, интеграционные тесты Go с <code>-race</code>. Развёртывание одной командой Docker Compose. Приложение подключается к БД ролью <code>mai_app</code> с минимальными правами.</td>
+    <td>Автопроверки: 58 тестов БД (ограничения с SQLSTATE, откат, права ролей, матпредставление, конкурентность), сверка отчётов с контрольными данными, интеграционные тесты Go с <code>-race</code>. Развёртывание одной командой Docker Compose. Приложение подключается к БД ролью <code>mai_app</code> с минимальными правами.</td>
     <td>Вывод <code>python3 db/tests/run.py</code> (записанный заранее, прогон занимает около минуты), <code>compose.yaml</code>.</td><td>7, 8</td></tr>
 </table>
 
@@ -100,15 +100,15 @@
   <tr><td>≥ 3 нетривиальных бизнес-ограничения</td><td>составной FK attendances → lesson_groups, UNIQUE(lesson_id, student_id), CHECK stock ≥ 0, неизменяемость истории (триггеры), UNIQUE компенсации по original_operation_id</td></tr>
   <tr><td>≥ 1000 записей, набор ≥ 100 000</td><td>демо-набор (около 850 отметок плюс операции, ledger, аудит), <code>tests/load/seed.sql</code> + <code>add_history.sql</code> (105 000)</td></tr>
   <tr><td>Пакетная загрузка с валидацией</td><td><code>demo-staging.sql</code>, <code>demo-fixture.sql</code>, COPY с HEADER MATCH</td></tr>
-  <tr><td>Миграция с сохранением данных</td><td><code>0005</code>, <code>0009</code> (audit_log.action у старых записей)</td></tr>
+  <tr><td>Миграция с сохранением данных</td><td>На отдельной учебной базе добавить поле с DEFAULT через ALTER TABLE и сравнить строки до и после. Пример следующей миграции приведён ниже.</td></tr>
   <tr><td>≥ 8 запросов: JOIN, HAVING, EXISTS, CTE, окна</td><td><code>db/reports/01–04</code>, <code>semester_report</code>, <code>attendance_rate</code>, представления <code>v_orders</code>, <code>v_point_history</code>, <code>v_unlinked_teacher_accounts</code> (NOT EXISTS), <code>m_paid_order_dates</code> (EXISTS)</td></tr>
   <tr><td>≥ 2 VIEW, 1 MATERIALIZED VIEW с обновлением</td><td>9 представлений; <code>mv_attendance_by_group_month</code> + <code>refresh_attendance_by_group_month()</code></td></tr>
-  <tr><td>≥ 2 функции, ≥ 2 триггера, аудит, исключения</td><td><code>0002_functions.sql</code>, <code>0008</code>, <code>0009</code>; RAISE с кодами 55000 и 22023</td></tr>
+  <tr><td>≥ 2 функции, ≥ 2 триггера, аудит, исключения</td><td><code>0002_functions.sql</code>, <code>0004_reports.sql</code>, RAISE с кодами 23503 и 22023</td></tr>
   <tr><td>≥ 2 составные атомарные операции</td><td>покупка, отправка ведомости, отмена и возврат заказа (Go, одна транзакция)</td></tr>
   <tr><td>Конкурентность: аномалия, защита, конфликт</td><td><code>db/demo/</code>, Go-тест <code>TestBP12ConcurrentPurchaseAndReturn</code>, записка 3.3</td></tr>
   <tr><td>EXPLAIN, индексы, сравнительная таблица</td><td><code>docs/db-optimization.md</code>, <code>db/tests/perf.py</code></td></tr>
   <tr><td>CRUD, 3 сценария, отчёты, фильтр/сортировка/пагинация, OpenAPI</td><td><code>backend/</code>, Swagger, <code>/admin/reports/*</code>, параметры <code>page</code>, <code>page_size</code>, <code>q</code>, <code>sort</code>, <code>order</code></td></tr>
-  <tr><td>Отдельная роль с минимальными правами, без секретов в коде</td><td><code>db/cluster.sql</code>, <code>0004_privileges.sql</code>, Docker secrets в <code>compose.yaml</code></td></tr>
+  <tr><td>Отдельная роль с минимальными правами, без секретов в коде</td><td><code>db/cluster.sql</code>, <code>0005_privileges.sql</code>, Docker secrets в <code>compose.yaml</code></td></tr>
   <tr><td>Автотесты и Docker Compose</td><td><code>db/tests/run.py</code>, <code>tests/run-*.sh</code>, <code>compose.yaml</code></td></tr>
 </table>
 
@@ -116,7 +116,7 @@
 <p>ТЗ разрешает преподавателю менять бизнес-требование, запрос, структуру или сценарий конкурентного доступа. Ниже — заготовки на самые вероятные просьбы.</p>
 <table>
   <tr><th>Просьба</th><th>Как делаем</th></tr>
-  <tr><td>Добавить поле или ограничение</td><td>Новая миграция <code>0010_….sql</code>: <code>ALTER TABLE … ADD COLUMN … DEFAULT …</code> или <code>ADD CONSTRAINT … CHECK</code>. Применённые миграции не правим. В Go поднимаем <code>schemaVersion</code> до 10.</td></tr>
+  <tr><td>Добавить поле или ограничение</td><td>Новая миграция <code>0006_….sql</code>: <code>ALTER TABLE … ADD COLUMN … DEFAULT …</code> или <code>ADD CONSTRAINT … CHECK</code>. Применённые миграции не правим. В Go поднимаем <code>schemaVersion</code> до 6.</td></tr>
   <tr><td>Ограничить покупки, например не больше 3 заказов в день</td><td>Проверку ставим в Go-сервис покупки под той же блокировкой строки баланса. Подсчёт делаем по <code>orders.created_at</code>. В БД это не выразить простым CHECK, и мы объясняем почему.</td></tr>
   <tr><td>Изменить отчёт: другой порог, другая группировка</td><td>Правим CTE в <code>db/reports/0X.sql</code> и запускаем в psql с параметрами <code>-v</code>. Отчёты параметризованы, поэтому часто хватает другого значения <code>-v min_marks=…</code>.</td></tr>
   <tr><td>Конкурентный сценарий на балансе: две покупки с одного баланса</td><td>Ход тот же, что с товаром: <code>SELECT … FROM balances WHERE student_id = … FOR UPDATE</code> во втором окне ждёт. Порядок блокировок у нас единый: ключ идемпотентности → баланс → товар, поэтому дедлока нет.</td></tr>

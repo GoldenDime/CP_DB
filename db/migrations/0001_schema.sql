@@ -36,24 +36,6 @@ CREATE TYPE operation_type AS ENUM (
 
 
 -- =====================================================================
--- Параметры системы (П-1…П-4)
--- =====================================================================
-
--- Значение хранится строкой, формат проверяется отдельно для каждого кода.
-CREATE TABLE parameters (
-    code  varchar(50)  PRIMARY KEY,
-    value varchar(255) NOT NULL,
-    CHECK (CASE code
-        WHEN 'points_per_lesson'   THEN value ~ '^[1-9][0-9]{0,3}$'           -- П-1: баллы за пару, 1–9999
-        WHEN 'email_domains'       THEN value ~ '^[a-z0-9.-]+(,[a-z0-9.-]+)*$' -- П-2: домены через запятую
-        WHEN 'return_days'         THEN value ~ '^[0-9]{1,3}$'                -- П-3: дней на возврат
-        WHEN 'code_window_minutes' THEN value ~ '^([1-9]|[1-5][0-9]|60)$'     -- П-4: срок кода, 1–60 минут
-        ELSE false                                                            -- неизвестный код запрещён
-    END)
-);
-
-
--- =====================================================================
 -- Пользователи и роли
 -- =====================================================================
 
@@ -96,6 +78,28 @@ CREATE INDEX user_roles_role_idx ON user_roles(role_id);
 
 
 -- =====================================================================
+-- Параметры системы (П-1…П-4)
+-- =====================================================================
+
+-- Значение хранится строкой, формат проверяется отдельно для каждого кода.
+CREATE TABLE parameters (
+    code       varchar(50)  PRIMARY KEY,
+    value      varchar(255) NOT NULL,
+    updated_by bigint       REFERENCES users(id),
+    updated_at timestamptz  NOT NULL DEFAULT now(),
+    CHECK (CASE code
+        WHEN 'points_per_lesson'   THEN value ~ '^[1-9][0-9]{0,3}$'           -- П-1: баллы за пару, 1–9999
+        WHEN 'email_domains'       THEN value ~ '^[a-z0-9.-]+(,[a-z0-9.-]+)*$' -- П-2: домены через запятую
+        WHEN 'return_days'         THEN value ~ '^[0-9]{1,3}$'                -- П-3: дней на возврат
+        WHEN 'code_window_minutes' THEN value ~ '^([1-9]|[1-5][0-9]|60)$'     -- П-4: срок кода, 1–60 минут
+        ELSE false                                                            -- неизвестный код запрещён
+    END)
+);
+COMMENT ON COLUMN parameters.updated_by IS 'Администратор, изменивший значение через /api/v1/admin/parameters; NULL для seed';
+COMMENT ON COLUMN parameters.updated_at IS 'Время последнего изменения';
+
+
+-- =====================================================================
 -- Журнал изменений (заполняется триггером audit_row из миграции 0002)
 -- =====================================================================
 
@@ -108,8 +112,17 @@ CREATE TABLE audit_log (
     changed_at timestamptz  NOT NULL DEFAULT clock_timestamp(),
     user_id    bigint       REFERENCES users ON DELETE RESTRICT,  -- пользователь приложения
     db_user    name         NOT NULL DEFAULT session_user,        -- логин подключения к БД
-    CHECK (old_value IS NOT NULL OR new_value IS NOT NULL)
+    action     varchar(6)   NOT NULL,
+    CONSTRAINT audit_log_action_values_check CHECK (
+        (action = 'INSERT' AND old_value IS NULL AND new_value IS NOT NULL)
+        OR (action = 'UPDATE' AND old_value IS NOT NULL AND new_value IS NOT NULL)
+        OR (action = 'DELETE' AND old_value IS NOT NULL AND new_value IS NULL)
+    )
 );
+COMMENT ON COLUMN audit_log.action IS 'Тип операции: INSERT, UPDATE или DELETE (TG_OP триггера)';
+
+-- Фильтр журнала по таблице и типу операции в /api/v1/admin/audit.
+CREATE INDEX audit_log_table_action_idx ON audit_log (table_name, action);
 CREATE INDEX audit_log_record_idx  ON audit_log(table_name, record_id, changed_at);
 -- BRIN-индекс компактен и подходит для столбца, который растёт вместе с таблицей
 CREATE INDEX audit_log_changed_idx ON audit_log USING brin(changed_at);
@@ -189,10 +202,7 @@ CREATE TABLE lessons (
     slot_no                 smallint    NOT NULL REFERENCES time_slots ON DELETE RESTRICT,
     attendance_submitted_at timestamptz,          -- время первой отправки ведомости
     attendance_version      bigint      NOT NULL DEFAULT 0 CHECK (attendance_version >= 0),  -- ревизия ведомости
-    -- Номер транзакции, создавшей занятие. По нему триггер разрешает
-    -- добавлять группы занятия только в этой же транзакции.
-    creation_xid            xid8        NOT NULL DEFAULT pg_current_xact_id(),
-    -- у преподавателя одна пара в один слот одного дня
+        -- у преподавателя одна пара в один слот одного дня
     UNIQUE (teacher_id, lesson_date, slot_no)
 );
 CREATE INDEX lessons_date_idx    ON lessons(lesson_date);
@@ -280,9 +290,7 @@ CREATE TABLE operations (
     idempotency_key       uuid           NOT NULL,   -- ключ повтора запроса
     original_operation_id bigint         UNIQUE REFERENCES operations ON DELETE RESTRICT,  -- что отменяет
     created_at            timestamptz    NOT NULL DEFAULT clock_timestamp(),
-    -- номер создающей транзакции: проводки дописываются только в ней (см. ledger_apply)
-    creation_xid          xid8           NOT NULL DEFAULT pg_current_xact_id(),
-    -- нужен для составного внешнего ключа из ledger
+        -- нужен для составного внешнего ключа из ledger
     UNIQUE (id, student_id),
     -- ровно одно основание: отметка или заказ
     CHECK (num_nonnulls(attendance_id, order_id) = 1),
@@ -344,7 +352,7 @@ CREATE TABLE auth_codes (
     code_failures        smallint     NOT NULL DEFAULT 0 CHECK (code_failures BETWEEN 0 AND 5),
     failure_window_start timestamptz,                -- окно общего лимита ошибок
     failure_window_end   timestamptz,
-    window_failures      smallint     NOT NULL DEFAULT 0 CHECK (window_failures BETWEEN 0 AND 5),
+    window_failures      smallint     NOT NULL DEFAULT 0,
     PRIMARY KEY (email, purpose),
     CHECK (email = lower(email) AND email = btrim(email) AND email ~ '^[^@\s]+@[a-z0-9.-]+$'),
     CHECK (expires_at > issued_at),
@@ -356,4 +364,12 @@ CREATE TABLE auth_codes (
         (failure_window_start IS NOT NULL AND failure_window_end IS NOT NULL
          AND failure_window_end > failure_window_start AND window_failures BETWEEN 1 AND 5)
     )
+);
+
+-- Установщик один раз записывает, какой набор данных загружен.
+-- Повторные запуски сервера данные не трогают.
+CREATE TABLE installation (
+    singleton    boolean     PRIMARY KEY DEFAULT true CHECK (singleton),  -- в таблице всегда одна строка
+    dataset      text        NOT NULL CHECK (dataset IN ('empty','demo')),
+    installed_at timestamptz NOT NULL DEFAULT now()
 );

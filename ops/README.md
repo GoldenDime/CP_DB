@@ -2,42 +2,26 @@
 
 ## Установка
 
-Из корня репозитория запустить `docker compose up`. Нужны Docker с Compose, свободные локальные порты 80, 443, 8025 и интернет для первой сборки. На машине с отдельной установкой Compose та же команда доступна как `docker-compose up`. После изменения исходников выполнить `docker compose up --build`.
+В корне репозитория выполните `docker compose up`. Для первой сборки нужен интернет. Освободите локальные порты 8080, 8443 и 8026. После изменения исходников используйте `docker compose up --build`.
 
-Открыть [приложение](https://localhost) и [Mailpit](http://localhost:8025). Caddy использует собственный локальный CA. Для проверки сертификата скопировать публичный корневой сертификат командой `docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt ./demo-ca.crt` и добавить его в доверенные сертификаты тестового браузера. Быстрая проверка через терминал — `curl --cacert demo-ca.crt https://localhost/readyz`. Закрытый ключ CA остаётся в томе Caddy.
+Откройте [приложение](http://127.0.0.1:8080/), [проверку API](http://127.0.0.1:8080/readyz) или [Mailpit](http://127.0.0.1:8026/). HTTP доступен только на петлевом интерфейсе. Для тестов по HTTPS используйте [отдельный проект](../tests/README.md).
 
 При первом старте сервисы secrets, cluster, bucket и migrate завершаются с кодом 0. Это ожидаемый результат. Состояние видно командой `docker compose ps -a`. API, worker, PostgreSQL, MinIO, Mailpit и Caddy продолжают работать. Секреты генерируются при первом запуске. Для запуска преподавателем или студентом нужен браузер с WasmGC.
 
-Для локального теста по HTTP задайте адрес Caddy и ожидаемый браузерный origin API. Для демонстрационного проекта с именем mai-loyalty-check команда такая:
+## Начальные данные
 
-```sh
-BS_DATASET=demo BS_SITE_ADDRESS=http://localhost BS_PUBLIC_URL=http://localhost docker compose -p mai-loyalty-check up -d
-```
-
-Откройте [http://localhost](http://localhost). Порт привязан к петлевому интерфейсу. При следующем запуске используйте те же параметры для сохранения режима HTTP.
-
-## Обычная база и данные к защите
-
-В обычном проекте заранее загружаются группы и учебное расписание. Для регистрации использовать вымышленную почту в домене `student.mai.demo`. Служебный домен — `staff.mai.demo`. Письма видны в локальном Mailpit. После подтверждения регистрации выбрать факультет, курс и группу. Это создаёт запись студента и нулевой баланс.
-
-Для набора защиты выбрать отдельное имя проекта и передать настройку на первом запуске:
-
-```sh
-BS_DATASET=demo docker compose -p mai-defense up --build
-```
-
-У разных проектов свои тома. Если первый стенд уже занимает локальные порты, предварительно остановить его через `docker compose stop`. Для следующих запусков демо указывать то же имя и `BS_DATASET=demo`. Рестарт сохраняет записи в PostgreSQL, объекты MinIO и ключи. Полное пересоздание выполняет только оператор на выбранном изолированном проекте.
+По умолчанию Compose передаёт `BS_DATASET=auto`. На новой базе это демо-профили, расписание, баллы, товары и заказы. При повторном запуске сохраняется прежний набор из `installation`, включая `empty`. Команда `BS_DATASET=empty docker compose -p mai-empty up` создаёт отдельный стенд без готовых аккаунтов. Если порты заняты, укажите другие через BS_HTTP_PORT, BS_HTTPS_PORT и BS_MAIL_PORT.
 
 Начальный пароль вымышленных аккаунтов создаётся случайно в закрытом операторском томе. Посмотреть его локально после инициализации:
 
 ```sh
-docker compose -p mai-defense run --rm --no-deps --entrypoint cat migrate /db-secrets/demo-password
+docker compose run --rm --no-deps --entrypoint cat migrate /db-secrets/demo-password
 ```
 
 В учебных данных студент использует адрес `ivanova.as@student.mai.demo`, его преподаватель — `petrov.iv@staff.mai.demo`, предварительно созданный преподаватель — `orlov.ds@staff.mai.demo`, сотрудник магазина — `morozova.sv@staff.mai.demo`, администратор — `admin@staff.mai.demo`. Остальные адреса можно получить запросом ниже, исходные данные лежат в db/seed/demo. У всех логинов индивидуальные соли Argon2id. Для чтения отчётных представлений используется отдельный пользователь PostgreSQL mai_report. Его пароль лежит в операторском томе db-secrets в файле report.
 
 ```sh
-docker compose -p mai-defense exec -T db psql -U postgres -d mai_points -c \
+docker compose exec -T db psql -U postgres -d mai_points -c \
   "SELECT u.email,r.code FROM mai.users u JOIN mai.user_roles ur ON u.id=ur.user_id JOIN mai.roles r ON r.id=ur.role_id ORDER BY r.code,u.email"
 ```
 

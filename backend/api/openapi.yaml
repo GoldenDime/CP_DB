@@ -59,7 +59,7 @@ paths:
       operationId: readConsent
       summary: Актуальный текст и версия согласия
       tags:
-      - Accounts
+      - Users
       security: []
       responses:
         '200':
@@ -79,7 +79,7 @@ paths:
       operationId: sendRegistrationCode
       summary: Отправить код регистрации
       tags:
-      - Accounts
+      - Users
       security: []
       requestBody:
         required: true
@@ -142,7 +142,7 @@ paths:
       operationId: registerAccount
       summary: Зарегистрировать пользователя
       tags:
-      - Accounts
+      - Users
       security: []
       requestBody:
         required: true
@@ -220,7 +220,7 @@ paths:
       operationId: loginAccount
       summary: Войти и получить сессию
       tags:
-      - Accounts
+      - Users
       security: []
       requestBody:
         required: true
@@ -276,7 +276,7 @@ paths:
       operationId: requestPasswordReset
       summary: Запросить код восстановления
       tags:
-      - Accounts
+      - Users
       description: Нейтральный ответ для любого корректного адреса. Письмо отправляется только активированному аккаунту.
       security: []
       requestBody:
@@ -311,7 +311,7 @@ paths:
       operationId: resetPassword
       summary: Установить новый пароль и отозвать сессии
       tags:
-      - Accounts
+      - Users
       security: []
       requestBody:
         required: true
@@ -363,7 +363,7 @@ paths:
       operationId: getOnboarding
       summary: Узнать условия первого входа
       tags:
-      - Accounts
+      - Users
       responses:
         '200':
           description: Узнать условия первого входа
@@ -381,7 +381,7 @@ paths:
       operationId: completeOnboarding
       summary: Завершить первый вход
       tags:
-      - Accounts
+      - Users
       requestBody:
         required: true
         content:
@@ -437,7 +437,7 @@ paths:
       operationId: logoutAccount
       summary: Завершить текущую сессию
       tags:
-      - Accounts
+      - Users
       responses:
         '204':
           description: Завершить текущую сессию
@@ -452,7 +452,7 @@ paths:
       operationId: getMyProfile
       summary: Прочитать свой профиль
       tags:
-      - Accounts
+      - Users
       responses:
         '200':
           description: Прочитать свой профиль
@@ -471,7 +471,7 @@ paths:
       operationId: listFaculties
       summary: Факультеты для выбора группы
       tags:
-      - Accounts
+      - Users
       responses:
         '200':
           description: Факультеты для выбора группы
@@ -498,7 +498,7 @@ paths:
       operationId: listGroups
       summary: Группы выбранного факультета и курса
       tags:
-      - Accounts
+      - Users
       parameters:
       - name: faculty_id
         in: query
@@ -539,7 +539,7 @@ paths:
       operationId: selectStudentGroup
       summary: Выбрать первую группу и создать баланс
       tags:
-      - Accounts
+      - Users
       requestBody:
         required: true
         content:

@@ -21,10 +21,12 @@ func TestFT11_FileAndSiteUseMAIStructure(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"source":"test","groups":[{"name":"G-1","fac":"Institute","course":"1","schedule":`+example+`}]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+
 	local, err := (Source{}).Load(t.Context(), file)
 	if err != nil || len(local.Lessons) != 1 {
 		t.Fatalf("file: %+v %v", local, err)
 	}
+
 	var attempts atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -40,20 +42,24 @@ func TestFT11_FileAndSiteUseMAIStructure(t *testing.T) {
 			if _, err := fmt.Fprint(w, example); err != nil {
 				t.Error(err)
 			}
+
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer srv.Close()
+
 	remote, err := (Source{URL: srv.URL, RetryBase: time.Millisecond}).Load(t.Context(), "")
 	if err != nil || len(remote.Lessons) != 1 || remote.Lessons[0] != local.Lessons[0] || attempts.Load() != 3 {
 		t.Fatalf("site: %+v %v attempts=%d", remote, err, attempts.Load())
 	}
+
 	m := remote.Lessons[0]
 	if m.Kind != "practice" || m.Subject != "Data systems" || m.Teacher != "synthetic-guid" || m.Room != "101" {
 		t.Fatal(m)
 	}
 }
+
 func TestFT11_MalformedSelectedGroupAbortsImport(t *testing.T) {
 	for _, bad := range []string{
 		strings.Replace(example, `"synthetic-guid":"Sample Teacher"`, `"a":"One","b":"Two"`, 1),
@@ -66,6 +72,7 @@ func TestFT11_MalformedSelectedGroupAbortsImport(t *testing.T) {
 			t.Fatalf("accepted malformed schedule %s", bad)
 		}
 	}
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	s := Source{URL: "https://fixture.invalid"}

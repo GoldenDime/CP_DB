@@ -1,7 +1,5 @@
-.PHONY: test generate lint
+.PHONY: test lint
 test:
 	go test -race ./...
-generate:
-	sqlc generate
 lint:
 	golangci-lint run ./...

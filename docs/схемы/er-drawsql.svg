@@ -54,7 +54,7 @@
 <g class="edge"><title>users (id) → user_roles (user_id) · 1:N</title><path d="M 1232 898 L 1227 898 L 1219 904 L 1216 904 L 1216 808 L 984 808" fill="none" stroke="transparent" stroke-width="14"/><path d="M 1232 898 L 1227 898 L 1219 904 L 1216 904 L 1216 808 L 984 808" fill="none" stroke="#f8fafc" stroke-width="6"/><path class="wire" d="M 1232 898 L 1227 898 L 1219 904 L 1216 904 L 1216 808 L 984 808" fill="none" stroke="#5466a9" stroke-width="2" stroke-linejoin="round"/><path d="M 992 804.0 l -8 4 l 8 4" stroke="#5466a9" fill="none"/><g transform=""><rect x="1083.0" y="798.0" width="36" height="20" rx="5" fill="#ffffff" stroke="#5466a9"/>
 <text x="1101.0" y="813.0" font-size="14" fill="#5466a9" text-anchor="middle" font-weight="700">1:N</text>
 </g></g>
-<g class="edge"><title>operations (id, student_id) → ledger (operation_id, student_id) · 1:N</title><path d="M 2176 1592 L 2192 1592 L 2192 1504 L 2448 1504" fill="none" stroke="transparent" stroke-width="14"/><path d="M 2176 1592 L 2192 1592 L 2192 1504 L 2448 1504" fill="none" stroke="#f8fafc" stroke-width="6"/><path class="wire" d="M 2176 1592 L 2192 1592 L 2192 1504 L 2448 1504" fill="none" stroke="#925a19" stroke-width="2" stroke-linejoin="round"/><path d="M 2440 1500.0 l 8 4 l -8 4" stroke="#925a19" fill="none"/><g transform=""><rect x="2301.0" y="1494.0" width="36" height="20" rx="5" fill="#ffffff" stroke="#925a19"/>
+<g class="edge"><title>operations (id, student_id) → ledger (operation_id, student_id) · 1:N</title><path d="M 2176 1568 L 2192 1568 L 2192 1504 L 2448 1504" fill="none" stroke="transparent" stroke-width="14"/><path d="M 2176 1568 L 2192 1568 L 2192 1504 L 2448 1504" fill="none" stroke="#f8fafc" stroke-width="6"/><path class="wire" d="M 2176 1568 L 2192 1568 L 2192 1504 L 2448 1504" fill="none" stroke="#925a19" stroke-width="2" stroke-linejoin="round"/><path d="M 2440 1500.0 l 8 4 l -8 4" stroke="#925a19" fill="none"/><g transform=""><rect x="2301.0" y="1494.0" width="36" height="20" rx="5" fill="#ffffff" stroke="#925a19"/>
 <text x="2319.0" y="1509.0" font-size="14" fill="#925a19" text-anchor="middle" font-weight="700">1:N</text>
 </g></g>
 <g class="edge"><title>time_slots (slot_no) → lessons (slot_no) · 1:N</title><path d="M 1560 256 L 1584 256 L 1584 448 L 1840 448" fill="none" stroke="transparent" stroke-width="14"/><path d="M 1560 256 L 1584 256 L 1584 448 L 1840 448" fill="none" stroke="#f8fafc" stroke-width="6"/><path class="wire" d="M 1560 256 L 1584 256 L 1584 448 L 1840 448" fill="none" stroke="#227561" stroke-width="2" stroke-linejoin="round"/><path d="M 1832 444.0 l 8 4 l -8 4" stroke="#227561" fill="none"/><g transform=""><rect x="1693.0" y="438.0" width="36" height="20" rx="5" fill="#ffffff" stroke="#227561"/>
@@ -329,7 +329,7 @@
 <text x="1271" y="309" font-size="15" fill="#273444" >ends_at</text>
 <text x="1551" y="309" font-size="13" fill="#576577" text-anchor="end">time</text>
 </g>
-<g><rect x="1840" y="235" width="336" height="304" rx="7" fill="#dfe4ea"/><rect x="1840" y="232" width="336" height="304" rx="7" fill="white" stroke="#bfcbd4"/><path d="M 1847 232 h 322 q 7 0 7 7 v 25 h -336 v -25 q 0 -7 7 -7" fill="#e8f4ef"/>
+<g><rect x="1840" y="235" width="336" height="280" rx="7" fill="#dfe4ea"/><rect x="1840" y="232" width="336" height="280" rx="7" fill="white" stroke="#bfcbd4"/><path d="M 1847 232 h 322 q 7 0 7 7 v 25 h -336 v -25 q 0 -7 7 -7" fill="#e8f4ef"/>
 <text x="1853" y="255" font-size="19" fill="#227561" font-weight="700">lessons</text>
 <text x="1848" y="284" font-size="10" fill="#227561" font-weight="700">PK</text>
 <text x="1887" y="285" font-size="15" fill="#273444" >id</text>
@@ -370,10 +370,6 @@
 <text x="1848" y="500" font-size="10" fill="#227561" font-weight="700"></text>
 <text x="1887" y="501" font-size="15" fill="#273444" >attendance_version</text>
 <text x="2167" y="501" font-size="13" fill="#576577" text-anchor="end">bigint</text>
-<path d="M 1848 508 h 320" stroke="#eff2f5"/>
-<text x="1848" y="524" font-size="10" fill="#227561" font-weight="700"></text>
-<text x="1887" y="525" font-size="15" fill="#273444" >creation_xid</text>
-<text x="2167" y="525" font-size="13" fill="#576577" text-anchor="end">xid8</text>
 </g>
 <g><rect x="2448" y="299" width="336" height="112" rx="7" fill="#dfe4ea"/><rect x="2448" y="296" width="336" height="112" rx="7" fill="white" stroke="#bfcbd4"/><path d="M 2455 296 h 322 q 7 0 7 7 v 25 h -336 v -25 q 0 -7 7 -7" fill="#e8f4ef"/>
 <text x="2461" y="319" font-size="19" fill="#227561" font-weight="700">lesson_groups</text>
@@ -560,7 +556,7 @@
 <text x="1279" y="1861" font-size="15" fill="#273444" >user_id</text>
 <text x="1559" y="1861" font-size="13" fill="#576577" text-anchor="end">bigint</text>
 </g>
-<g><rect x="1840" y="1283" width="336" height="328" rx="7" fill="#dfe4ea"/><rect x="1840" y="1280" width="336" height="328" rx="7" fill="white" stroke="#bfcbd4"/><path d="M 1847 1280 h 322 q 7 0 7 7 v 25 h -336 v -25 q 0 -7 7 -7" fill="#fbefdf"/>
+<g><rect x="1840" y="1283" width="336" height="304" rx="7" fill="#dfe4ea"/><rect x="1840" y="1280" width="336" height="304" rx="7" fill="white" stroke="#bfcbd4"/><path d="M 1847 1280 h 322 q 7 0 7 7 v 25 h -336 v -25 q 0 -7 7 -7" fill="#fbefdf"/>
 <text x="1853" y="1303" font-size="19" fill="#925a19" font-weight="700">operations</text>
 <text x="1848" y="1332" font-size="10" fill="#925a19" font-weight="700">PK</text>
 <text x="1887" y="1333" font-size="15" fill="#273444" >id</text>
@@ -601,13 +597,9 @@
 <text x="1848" y="1548" font-size="10" fill="#925a19" font-weight="700"></text>
 <text x="1887" y="1549" font-size="15" fill="#273444" >created_at</text>
 <text x="2167" y="1549" font-size="13" fill="#576577" text-anchor="end">timestamptz</text>
-<path d="M 1848 1556 h 320" stroke="#eff2f5"/>
-<text x="1848" y="1572" font-size="10" fill="#925a19" font-weight="700"></text>
-<text x="1887" y="1573" font-size="15" fill="#273444" >creation_xid</text>
-<text x="2167" y="1573" font-size="13" fill="#576577" text-anchor="end">xid8</text>
-<path d="M 1848 1580 h 320" stroke="#cdd4db"/>
-<text x="1848" y="1596" font-size="10" fill="#925a19" font-weight="700">UQ</text>
-<text x="1887" y="1597" font-size="14" fill="#925a19" >(id, student_id)</text>
+<path d="M 1848 1556 h 320" stroke="#cdd4db"/>
+<text x="1848" y="1572" font-size="10" fill="#925a19" font-weight="700">UQ</text>
+<text x="1887" y="1573" font-size="14" fill="#925a19" >(id, student_id)</text>
 </g>
 <g><rect x="2448" y="1339" width="336" height="184" rx="7" fill="#dfe4ea"/><rect x="2448" y="1336" width="336" height="184" rx="7" fill="white" stroke="#bfcbd4"/><path d="M 2455 1336 h 322 q 7 0 7 7 v 25 h -336 v -25 q 0 -7 7 -7" fill="#fbefdf"/>
 <text x="2461" y="1359" font-size="19" fill="#925a19" font-weight="700">ledger</text>

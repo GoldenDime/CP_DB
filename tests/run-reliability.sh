@@ -7,6 +7,7 @@ work=$(mktemp -d)
 export COMPOSE_PROJECT_NAME="mai-reliability-$(date +%s)-$$"
 export COMPOSE_FILE="$root/compose.yaml:$work/isolation.yaml"
 export BS_DATASET=demo
+export BS_SITE_ADDRESS=localhost BS_PUBLIC_URL=https://localhost
 compose() {
     if command -v docker-compose >/dev/null 2>&1; then docker-compose "$@"; else docker compose "$@"; fi
 }
@@ -41,7 +42,7 @@ if [ -n "${BS_RELIABILITY_BINARY:-}" ]; then
     test -x "$BS_RELIABILITY_BINARY"
     cp "$BS_RELIABILITY_BINARY" "$work/bsserver"
     cat > "$work/Dockerfile" <<'DOCKER'
-FROM mai-points-server:local
+FROM mai-points-backend:local
 COPY bsserver /usr/local/bin/bsserver
 DOCKER
     docker build -t mai-reliability-server:local "$work"

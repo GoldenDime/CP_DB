@@ -74,7 +74,7 @@ def main():
     started = time.monotonic()
     assert code(register, {"email": email, "consent": True}) == (503, "mail_unavailable")
     assert time.monotonic() - started < 10
-    count_accounts = """
+    count_users = """
         SELECT count(*)
         FROM users
         WHERE email = :'email'
@@ -89,7 +89,7 @@ def main():
         FROM auth_codes
         WHERE email = :'email'
     """
-    assert sql(count_accounts, email=email) == "0"
+    assert sql(count_users, email=email) == "0"
     assert sql(failed_attempts, email=email) == "0"
     assert code(register, {"email": email, "consent": True}) == (429, "code_resend_too_soon")
     for tag in ("two", "three"):
